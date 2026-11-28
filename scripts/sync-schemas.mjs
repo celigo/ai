@@ -140,11 +140,13 @@ function publicText(ias, iasPath) {
 }
 
 /** Fetch a file the sync will write; on a guard failure, record why and return null. */
-function fetchChecked(ias, aiPath, iasPath, via, errors) {
+function fetchChecked(ias, aiPath, iasPath, via, { errors, findings }) {
 	const what = via ? `$ref target ${iasPath} (from ${via})` : `source ${iasPath}`;
 	if (!ias.has(iasPath)) {
 		const fix = via ? "" : " — re-point the map entry";
-		errors.push(`${aiPath}: ${what} missing at ${ias.ref}${fix}`);
+		const message = `${aiPath}: ${what} missing at ${ias.ref}${fix}`;
+		errors.push(message);
+		if (!via) findings.push({ kind: "missingSource", message, aiPath, iasPath });
 		return null;
 	}
 	const domain = domainOf(iasPath);
@@ -160,7 +162,11 @@ function fetchChecked(ias, aiPath, iasPath, via, errors) {
 	}
 	const content = publicText(ias, iasPath);
 	const hits = lintText(content);
-	for (const hit of hits) errors.push(`${aiPath}: ${what} fails lint: ${hit}`);
+	for (const hit of hits) {
+		const message = `${aiPath}: ${what} fails lint: ${hit}`;
+		errors.push(message);
+		findings.push({ kind: "lint", message, aiPath, iasPath, hit, content });
+	}
 	return hits.length > 0 ? null : content;
 }
 
@@ -186,7 +192,7 @@ function relativeRef(fromAiPath, targetAiPath, written) {
 }
 
 /** Plan one skill: its mapped files plus their $ref closure, with refs rewritten to the skill layout. */
-function planSkill(skill, entries, { ias, editorial, errors }) {
+function planSkill(skill, entries, { ias, editorial, errors, findings }) {
 	const layout = mappedLayout(entries, errors);
 	layout.owner = new Map([...layout.dest].map(([iasPath, aiPath]) => [aiPath, iasPath]));
 	const quarantined = new Set(entries.filter((e) => e.isQuarantined).map((e) => e.iasPath));
@@ -200,7 +206,7 @@ function planSkill(skill, entries, { ias, editorial, errors }) {
 		// A quarantined file keeps its local copy, but its upstream refs still say what it needs.
 		const content = quarantined.has(iasPath)
 			? (ias.has(iasPath) ? publicText(ias, iasPath) : "")
-			: fetchChecked(ias, layout.dest.get(iasPath), iasPath, via, errors);
+			: fetchChecked(ias, layout.dest.get(iasPath), iasPath, via, { errors, findings });
 		sources.set(iasPath, content);
 		if (content === null) continue;
 
@@ -234,14 +240,19 @@ const sortedObject = (entries) => Object.fromEntries([...entries].sort(([a], [b]
  * `localFiles` maps every yml under skills/ (repo-relative) to its text.
  * Returns the content of every file the sync owns (`files`), the paths to delete (`deletes`), the
  * new `referenced` map section, schema files nobody owns (`unmanaged`), and `errors`.
+ * `findings` describes three kinds of error in detail, each carrying its `message` from `errors`:
+ * `missingSource` (a mapped source absent at the ref; `aiPath`, `iasPath`), `lint` (`aiPath`,
+ * `iasPath`, the signature `hit`, and the stripped `content` it was found in) and `danglingRef`
+ * (`aiPath` is the file holding the $ref).
  */
 export function planSync({ map, ias, localFiles }) {
 	const { synced, editorial = {}, quarantined = {}, referenced: previous = {} } = map;
 	const errors = [];
+	const findings = [];
 	const files = new Map();
 	const referenced = [];
 	for (const [skill, entries] of groupBySkill(synced, quarantined)) {
-		const plan = planSkill(skill, entries, { ias, editorial, errors });
+		const plan = planSkill(skill, entries, { ias, editorial, errors, findings });
 		for (const [aiPath, content] of plan.files) files.set(aiPath, content);
 		referenced.push(...plan.referenced);
 	}
@@ -257,13 +268,18 @@ export function planSync({ map, ias, localFiles }) {
 	const after = new Map(localFiles);
 	for (const [aiPath, content] of files) after.set(aiPath, content);
 	for (const p of deletes) after.delete(p);
-	for (const d of findDanglingRefs(after)) errors.push(`${d.path}: $ref ${d.ref} — ${d.reason}`);
+	for (const d of findDanglingRefs(after)) {
+		const message = `${d.path}: $ref ${d.ref} — ${d.reason}`;
+		errors.push(message);
+		findings.push({ kind: "danglingRef", message, aiPath: d.path });
+	}
 	const unmanaged = [...after.keys()].filter((p) => /schemas\/[^/]+\.ya?ml$/.test(p) && !owned.has(p));
 
-	return { files, deletes, referenced: sortedObject(referenced), unmanaged, errors };
+	return { files, deletes, referenced: sortedObject(referenced), unmanaged, errors, findings };
 }
 
-function gitIas(iasDir, ref, distRef) {
+/** Read an IAS checkout's git ref (the `ias` planSync takes); `distRef` holds the published bundles. */
+export function gitIas(iasDir, ref, distRef) {
 	const git = (...args) =>
 		execFileSync("git", ["-C", iasDir, ...args], { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
 	const exists = (spec) => {
@@ -293,7 +309,8 @@ function gitIas(iasDir, ref, distRef) {
 	};
 }
 
-function readSkillFiles(repoRoot) {
+/** Every yml under `<repoRoot>/skills/`, keyed by repo-relative path (planSync's `localFiles`). */
+export function readSkillFiles(repoRoot) {
 	const files = new Map();
 	const walk = (dir) => {
 		for (const entry of readdirSync(dir)) {

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { planSync } from "./sync-schemas.mjs";
+import { gitIas, planSync, readSkillFiles } from "./sync-schemas.mjs";
 import { parseBlocks } from "./yaml-blocks.mjs";
 
 const EXPORT = "specs/v1/export/components/schemas";
@@ -514,4 +518,81 @@ test("fails when a file on disk would keep a dangling $ref, and reports unmanage
 		`${SKILL}/schemas/notes.yml: $ref ./gone.yml#/Gone — ${SKILL}/schemas/gone.yml is not present`,
 	]);
 	assert.deepEqual(result.unmanaged, [`${SKILL}/schemas/stray.yml`]);
+});
+
+test("describes missing sources, lint failures and dangling refs in findings, each with its error", () => {
+	const source = "Request:\n  description: Fixed by ABC-12345.\n";
+	const result = plan({
+		synced: {
+			[`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml`,
+			[`${SKILL}/schemas/gone.yml`]: `${EXPORT}/gone.yml`,
+		},
+		editorial: { [`${SKILL}/schemas/notes.yml`]: "hand-written" },
+		localFiles: { [`${SKILL}/schemas/notes.yml`]: "Notes:\n  $ref: './nowhere.yml#/X'\n" },
+		tree: { [`${EXPORT}/request.yml`]: source },
+	});
+	assert.deepEqual(result.findings, [
+		{
+			kind: "lint",
+			message: result.errors[0],
+			aiPath: `${SKILL}/schemas/request.yml`,
+			iasPath: `${EXPORT}/request.yml`,
+			hit: "issue-tracker key outside quotes",
+			content: source,
+		},
+		{ kind: "missingSource", message: result.errors[1], aiPath: `${SKILL}/schemas/gone.yml`, iasPath: `${EXPORT}/gone.yml` },
+		{ kind: "danglingRef", message: result.errors[2], aiPath: `${SKILL}/schemas/notes.yml` },
+	]);
+	assert.equal(result.errors.length, 3);
+});
+
+/** A throwaway git repo holding `files` in one commit; returns its path. */
+function gitRepo(files) {
+	const dir = mkdtempSync(join(tmpdir(), "sync-schemas-"));
+	for (const [path, text] of Object.entries(files)) {
+		mkdirSync(dirname(join(dir, path)), { recursive: true });
+		writeFileSync(join(dir, path), text);
+	}
+	const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
+	git("init", "-q");
+	git("add", ".");
+	git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "fixture");
+	return dir;
+}
+
+test("gitIas reads files and the published domains from git refs, not the working tree", () => {
+	const dir = gitRepo({ [`${EXPORT}/request.yml`]: "Request:\n  type: object\n", "export.yml": "openapi: 3.2.0\n" });
+	try {
+		writeFileSync(join(dir, EXPORT, "request.yml"), "edited in the working tree\n");
+		const ias = gitIas(dir, "HEAD", "HEAD");
+		assert.equal(ias.ref, "HEAD");
+		assert.match(ias.sha(), /^[0-9a-f]{7,}$/);
+		assert.equal(ias.has(`${EXPORT}/request.yml`), true);
+		assert.equal(ias.has(`${EXPORT}/missing.yml`), false);
+		assert.equal(ias.read(`${EXPORT}/request.yml`), "Request:\n  type: object\n");
+		assert.equal(ias.outline(`${EXPORT}/request.yml`).root.children[0].key, "Request");
+		assert.equal(ias.isPublished("export"), true);
+		assert.equal(ias.isPublished("agentgroup"), false);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+test("readSkillFiles maps every yml under skills/ by repo-relative path", () => {
+	const dir = mkdtempSync(join(tmpdir(), "sync-schemas-"));
+	try {
+		mkdirSync(join(dir, "skills", "exp", "references", "schemas"), { recursive: true });
+		writeFileSync(join(dir, "skills", "exp", "references", "schemas", "a.yml"), "A: {}\n");
+		writeFileSync(join(dir, "skills", "exp", "references", "b.yaml"), "B: {}\n");
+		writeFileSync(join(dir, "skills", "exp", "SKILL.md"), "# not a schema\n");
+		assert.deepEqual(
+			readSkillFiles(dir),
+			new Map([
+				["skills/exp/references/b.yaml", "B: {}\n"],
+				["skills/exp/references/schemas/a.yml", "A: {}\n"],
+			]),
+		);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });

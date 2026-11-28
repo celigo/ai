@@ -171,6 +171,29 @@ export function lintText(text) {
 	return SIGNATURES.filter((s) => s.regex.test(s.escapesDecoded ? decoded : text)).map((s) => s.name);
 }
 
+const lineAt = (text, index) => text.slice(0, index).split("\n").length;
+
+/**
+ * Where in `text` each signature matches: `{ line, name }` per match (1-based; a match that spans
+ * lines reports its first). Signatures matched on decoded escapes are tested line by line.
+ */
+export function lintLines(text) {
+	const found = [];
+	for (const s of SIGNATURES) {
+		if (s.escapesDecoded) {
+			text.split("\n").forEach((line, i) => {
+				if (s.regex.test(decodeEscapes(line))) found.push({ line: i + 1, name: s.name });
+			});
+			continue;
+		}
+		for (const m of text.matchAll(new RegExp(s.regex.source, `${s.regex.flags}g`))) {
+			const leading = m[0].length - m[0].trimStart().length;
+			found.push({ line: lineAt(text, m.index + leading), name: s.name });
+		}
+	}
+	return found.sort((a, b) => a.line - b.line);
+}
+
 function* walk(dir) {
 	for (const entry of readdirSync(dir)) {
 		const full = join(dir, entry);
