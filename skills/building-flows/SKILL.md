@@ -253,7 +253,7 @@ For each step, decide:
 
 ### 7. Build the flow JSON
 
-Reference the schemas listed in the Quick Reference above for exact field schemas. Every step in the document runs -- there's no comment or placeholder step -- so note planned work in the flow's `description` (up to 5,120 characters), not as a dummy step.
+Reference the schemas listed in the Quick Reference above for exact field schemas. Every step in the document runs -- there's no comment or placeholder step -- so note planned work in the flow's `description` (up to 5,120 characters), not as a dummy step. A resource description loses anything in angle brackets (`<YYYY-MM>/<YYYY-MM-DD>.json` is saved as `/.json`), so spell placeholders out.
 
 ### 8. Configure scheduling
 

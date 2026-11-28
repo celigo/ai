@@ -14,9 +14,11 @@ There is no MCP tool for it. Use the CLI (`celigo storage query`) or the REST AP
 ## Writing the Statement
 
 - **Files are the tables.** Write the file's path from the storage root where a table name goes, quoted as an identifier: `FROM "Order to cash/inbound/orders.csv"`. Paths are case-sensitive, a leading `/` is optional, and a file inside an integration's system folder starts with that folder's name. The `path` a file's metadata returns is the path to use.
-- **A folder ends with `/`.** `FROM "Order to cash/inbound/"` reads the folder's direct child files -- not its subfolders -- as one table; they must share one format. Without the slash the submit fails with 422 `STORAGE_NOT_A_FILE` ("Storage item ... is not a file"); a file path with one fails with `STORAGE_ITEM_NOT_FOLDER`. No wildcards: a `*` or `?` fails with `STORAGE_QUERY_INVALID_SOURCE`.
+- **A folder ends with `/`.** `FROM "Order to cash/inbound/"` reads the folder's direct child files -- not its subfolders -- as one table; they must share one format and one MIME type. A Celigo Storage file import writes `.json` as `application/octet-stream`, while the File storage page and the CLI store `.json` as `application/json`, so a file uploaded by hand into a folder an import writes to breaks every query over that folder. Without the slash the submit fails with 422 `STORAGE_NOT_A_FILE` ("Storage item ... is not a file"); a file path with one fails with `STORAGE_ITEM_NOT_FOLDER`. No wildcards: a `*` or `?` fails with `STORAGE_QUERY_INVALID_SOURCE`.
 - **Read options are SQL, not request fields.** Pass the path to a reader function with named, literal options: `read_csv_auto('exports/inventory.csv', header = true, delim = ';')`. The readers are `read_csv`, `read_csv_auto`, `read_json`, `read_json_auto`, `read_ndjson`, `read_ndjson_auto`, and `read_parquet`, each with its own option allowlist; the reader must match the file's format.
 - **Exactly one `SELECT`.** `DESCRIBE <query>` and `SUMMARIZE <query>` also work. Anything else -- a write, a second statement, a table function that isn't a reader (`unnest`, `generate_series`, and `range` are allowed), a function off the allowlist -- is refused at submit with no job created. A statement with no file is accepted only as a constant expression, such as `SELECT 1 AS one`.
+- **Some valid DuckDB fails while it's prepared.** A correlated `LATERAL (VALUES …)` -- `FROM t, LATERAL (VALUES (1, 'A', t.amount), (2, 'B', -t.amount)) AS v(k, label, amount)` -- and a `CROSS JOIN` followed by another join (`FROM t CROSS JOIN d JOIN u ON …`) fail the job with `STORAGE_QUERY_REWRITE_VERIFICATION_FAILED`, "Internal error preparing the query", which names nothing to fix. Write the rows as `UNION ALL` selects, and put the `CROSS JOIN` last. These passed: `read_json(…, format = 'array', sample_size = -1)`, two chained `UNNEST`s in `FROM`, `FILTER (WHERE …)`, `DISTINCT ON … ORDER BY CAST(…)`, `timezone()`, `strftime`, `array_agg(struct_pack(…) ORDER BY …)` and `JOIN … USING`.
+- **`read_json` refuses `columns`** ("Option \"columns\" is not supported for read_json"). For a fixed schema over data whose lists can all be empty, use `json_transform(to_json(col), '<shape>')`. `json_transform`, `to_json` and `error()` are allowed, and `error('…')` fails the job with that message.
 - **Not queryable**: XLSX, XML, EDI, and plain text, and compressed files -- a `.csv.gz` is refused as an unsupported format even through `read_csv_auto(..., compression = 'gzip')`. Upload the uncompressed file instead.
 
 ## Types on the Wire
@@ -33,6 +35,15 @@ A submit answers 202 with `{jobId, status: "queued"}`. The job moves to `running
 - **Jobs expire** after a retention period; then their status and results answer 404. Read the rows before then -- re-submitting spends the budget again.
 
 The number of files a statement may reference, the files a folder may hold, the total bytes read, and the statement's size are capped; the refusal of an exceeded cap names the current limit.
+
+## From a Flow
+
+A flow runs a Storage Query through an HTTP export with an async helper (submit, poll, fetch -- [configuring-exports > Async APIs](../../configuring-exports/SKILL.md#async-apis-submit-poll-fetch)).
+
+- **The export's body caps the statement too.** An export's `http.body` holds at most 65,536 characters (422 at save); the statement's own cap is 16 KB.
+- **Don't chain "stage, then query" with Run next flow.** A Celigo Storage file import completes about a second before its file can be queried, and the next flow starts within half a second. A query of a folder holding only that file is refused with `STORAGE_QUERY_FOLDER_EMPTY`; a query of a folder with other files runs without the new one and returns no error. Schedule the query flow separately, and name the file you expect in the statement: a missing file is refused at submit with `STORAGE_QUERY_SOURCE_NOT_FOUND`, even from an unused CTE.
+- **One record per response page keeps that guard safe.** An export whose `http.response.resourcePath` sits at the page object (`data.orders` for a GraphQL connection, blank for a REST response whose root is the page) yields one record per page, including a page with no results, so the file import writes a file even for an empty day. That is what makes naming the expected file safe.
+- **A job that fails while running shows only "Unable to process the request as the returned status is failed"** in the flow. Run the rendered SQL with `celigo storage query` to see the engine's code and message.
 
 ## With the CLI
 
