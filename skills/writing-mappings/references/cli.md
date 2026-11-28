@@ -20,7 +20,7 @@ celigo exports invoke <exportId>              # See real source records
 celigo metadata fields <sourceConnectionId> <entityType>
 ```
 
-`exports invoke <exportId>` runs the saved export exactly as stored and returns its records without creating a job. A piped body is ignored when you pass an id; `--all` pages through every result. The records come back after the export's transform, without what earlier steps' response mappings add -- for the record exactly as it reaches the import, test-run the flow and read the import's `mapping` stage input (Check the Change).
+`exports invoke <exportId>` runs the saved export exactly as stored and returns its records without creating a job; on a Celigo Storage file export with `file.skipDelete: false` it consumes the file exactly as a run does. A piped body is ignored when you pass an id; `--all` pages through every result. The records come back after the export's transform, without what earlier steps' response mappings add -- for the record exactly as it reaches the import, test-run the flow and read the import's `mapping` stage input (Check the Change).
 
 ### 3. Understand the target data shape
 

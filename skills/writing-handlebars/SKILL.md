@@ -256,6 +256,7 @@ Before writing any expression, inspect what the input data looks like. For an im
 
 ```bash
 # Test-run an export to see actual record shapes
+# (a Celigo Storage file export with file.skipDelete: false consumes the file, as a run does)
 celigo exports invoke <exportId>
 
 # Check mock output for the expected shape
@@ -297,6 +298,7 @@ echo '{"rules": {"template": "{{record.name}} | {{{record.name}}}", "resultMode"
 # -> "data": "Smith &amp; Sons | Smith & Sons"
 
 # Invoke export to see if dynamic URI/query produces results
+# (a Celigo Storage file export with file.skipDelete: false consumes the file, as a run does)
 celigo exports invoke <exportId>
 
 # Invoke import to validate body template renders correctly -- a real write:
@@ -396,7 +398,7 @@ Before finalizing any Handlebars expression, verify each item:
 - [ ] **`#compare` thresholds are unquoted numbers.** Two strings compare as text (`"1250.00" > "500"` is false); a number on either side makes the comparison numeric, so compare a string amount against `500`, not `"500"`.
 - [ ] **Only real helpers, spelled exactly.** No `first`, `last`, `gt`, `gte`, `lt`, `lte`, `default`, `ifEmpty` or `coalesce` -- each fails with `Missing helper` -- and `or` only as a block (`{{#or a b}}…{{/or}}`). Names are case-sensitive, and a misspelled name with no arguments renders empty instead of failing.
 - [ ] **Saved with a full PUT.** A template is part of its resource: GET it, change the string, and PUT the whole document back. An import's PATCH accepts only `debugUntil`, so a refused PATCH means "send a PUT", not "edit it in the UI".
-- [ ] **Test with real data.** Render it with `celigo processors invoke handlebars` against a sample record (nothing is saved or sent), then run `celigo exports invoke` (reads the source) or `celigo imports invoke` (writes to the destination -- use a test destination) to verify the expression renders correctly with actual records.
+- [ ] **Test with real data.** Render it with `celigo processors invoke handlebars` against a sample record (nothing is saved or sent), then run `celigo exports invoke` (reads the source, and consumes the file on a Celigo Storage file export with `file.skipDelete: false`) or `celigo imports invoke` (writes to the destination -- use a test destination) to verify the expression renders correctly with actual records.
 
 ## Gotchas
 
