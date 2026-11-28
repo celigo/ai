@@ -18,6 +18,11 @@ name: Sync schemas from integrator-api-specs
 # not trigger on it (GitHub's anti-recursion rule). That is fine: the same
 # leak lint the PR-triggered workflow runs has already gated the sync here.
 #
+# A failed run opens the issue "Schema sync is failing" (or comments on it if
+# it is open) with the sync's ERROR lines by class; the next successful run
+# closes it (scripts/sync-status-issue.mjs). integrator-api-specs PRs run the
+# same guards (scripts/check-sync-guards.mjs), so most failures stop there.
+#
 # PUBLIC-REPO CAUTIONS (this repo is public; treat these as invariants):
 # - Action logs here are world-readable. This workflow reads a PRIVATE repo,
 #   so it must never print spec file contents — paths, SHAs, counts, and
@@ -36,6 +41,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write
 
 jobs:
   sync:
@@ -64,8 +70,11 @@ jobs:
         with:
           node-version: 22
 
+      # The log feeds the failure issue below; bash runs with pipefail, so the
+      # step still fails when the sync does.
       - name: Sync schemas
-        run: node scripts/sync-schemas.mjs --ias .ias
+        shell: bash
+        run: node scripts/sync-schemas.mjs --ias .ias 2>&1 | tee "${RUNNER_TEMP}/sync.log"
 
       - name: Open or update the sync PR
         env:
@@ -100,3 +109,20 @@ jobs:
             gh pr edit "${branch}" --body "${body}"
             echo "Updated the existing open sync PR."
           fi
+
+      - name: Open or update the sync-failure issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          ias_sha=$(git -C .ias rev-parse --short origin/main 2>/dev/null || echo unknown)
+          node scripts/sync-status-issue.mjs failure \
+            --run-url "${RUN_URL}" --ias-sha "${ias_sha}" --log "${RUNNER_TEMP}/sync.log"
+
+      - name: Close the sync-failure issue
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/sync-status-issue.mjs success --run-url "${RUN_URL}"

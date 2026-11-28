@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { lintText, PUBLIC_AGENT_NAMES, PUBLIC_VENDOR_KEYS } from "./lint-schemas.mjs";
+import { lintLines, lintText, PUBLIC_AGENT_NAMES, PUBLIC_VENDOR_KEYS } from "./lint-schemas.mjs";
 
 test("lintText passes a clean schema with a placeholder credential", () => {
 	assert.deepEqual(lintText('Creds:\n  type: object\n  examples: ["<access-key-id>"]\n'), []);
@@ -113,4 +113,26 @@ test("lintText flags full-path bulk-load override placeholders in double braces,
 test("lintText flags the Mongoose type-wrapper leak", () => {
 	const text = "Mapping:\n  properties:\n    type:\n      type: array\n";
 	assert.deepEqual(lintText(text), ["mongoose type-wrapper (property named `type` holding an array)"]);
+});
+
+test("lintLines gives the line of every match, escaped and multi-line signatures included", () => {
+	const key = "issue-tracker key outside quotes";
+	const text = [
+		"A:",
+		"  description: Fixed by ABC-12345.",
+		'  examples: ["ORD-100245"]',
+		"  x-celigo-ai-guidance: Until XYZ-123456 ships, retry.",
+		'  kind: { "x\\u002Dceligo-canon": { decision: open } }',
+		"  properties:",
+		"    type:",
+		"      type: array",
+		"",
+	].join("\n");
+	assert.deepEqual(lintLines(text), [
+		{ line: 2, name: key },
+		{ line: 4, name: key },
+		{ line: 5, name: "mentions x-celigo-canon — the public bundles strip these validation-decision records" },
+		{ line: 6, name: "mongoose type-wrapper (property named `type` holding an array)" },
+	]);
+	assert.deepEqual(lintLines("A:\n  type: object\n"), []);
 });
