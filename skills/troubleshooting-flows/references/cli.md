@@ -75,7 +75,7 @@ The flow may be enabled or disabled -- an enabled flow's test run answers 200 an
 
 `test-run` returns `{metadata, flowJob, childJobs}` -- metadata lists stage names per bubble. Follow with `test-run-step-results` to get `stages[] = [{name, input, output, errors}]` per bubble. Errors include `retryData` inline. Test runs write no script-log entries, so read a hook's effect here; `celigo scripts debug-logs <scriptId>` only has entries from real runs.
 
-The operations in SKILL.md's "what each way of running something touches" table: a test run is `celigo flows test-run` (or `celigo tools test-run`, `celigo apis test-run`); invoking an export on its own is `celigo exports invoke <exportId>`, which reads live -- without the id, `celigo exports invoke` previews a piped document, and a document that still carries `mockOutput` (as `celigo exports get` returns it) gets that snapshot back; invoking an import on its own is `celigo imports invoke`, which writes; a real run is `celigo flows run`; retrying is `celigo flows retry-errors`.
+The operations in SKILL.md's "what each way of running something touches" table: a test run is `celigo flows test-run` (or `celigo tools test-run`, `celigo apis test-run`); invoking an export on its own is `celigo exports invoke <exportId>`, which reads live (and consumes the file on a Celigo Storage file export with `file.skipDelete: false`) -- without the id, `celigo exports invoke` previews a piped document, and a document that still carries `mockOutput` (as `celigo exports get` returns it) gets that snapshot back; invoking an import on its own is `celigo imports invoke`, which writes; a real run is `celigo flows run`; retrying is `celigo flows retry-errors`.
 
 ## 6. Execution logs
 
