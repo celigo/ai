@@ -57,7 +57,8 @@ Resolved-error history is not exposed.
 
 ### Connections — `/v1/connections`
 
-- `list_connections`, `upsert_connection`, `delete_resource` (`resourceType: "connections"`)
+- `list_connections`, `upsert_connection`, `delete_resource` (`resourceType: "connections"`); `upsert_connection` is not listed for ChatGPT and Codex, which create connections in the Celigo UI
+- `PATCH /v1/connections/{_id}` — `patch_connection` (JSON Patch: `replace`, `add` or `remove` on whitelisted paths such as `/name`, `/debugDate`, `/<type>/concurrencyLevel`, `/<type>/targetConcurrencyLevel`, `/_borrowConcurrencyFromConnectionId`, `/autoRecoverRateLimitErrors` and `/http/rateLimit/*`; stored credentials are never read or changed)
 
 Connection ping, test, and debug-log capture are not exposed; test a connection in the Celigo UI.
 
@@ -120,7 +121,7 @@ There are no separate `get_*`, `create_*`, or `update_*` tools for resources.
 Each tool belongs to release phase 1 or 2, and the server's `ENABLED_PHASES` setting picks which phases a deployment lists; the default is `1,2`.
 
 - **Phase 1** — every read, plus the operational actions: `run_flow`, `cancel_flow_run`, `triage_flow_errors`, `update_flow_error_retry_data`, and `upsert_lookup_cache_data`.
-- **Phase 2** — configuration writes: the resource `upsert_*` tools, `patch_flow`, `delete_resource`, `delete_lookup_cache_data`, `install_template`, `manage_user`, the storage writes, `update_edi_fa_status`, and `submit_feedback`.
+- **Phase 2** — configuration writes: the resource `upsert_*` tools, `patch_flow`, `patch_connection`, `delete_resource`, `delete_lookup_cache_data`, `install_template`, `manage_user`, the storage writes, `update_edi_fa_status`, and `submit_feedback`.
 
 ## Where to Find More
 

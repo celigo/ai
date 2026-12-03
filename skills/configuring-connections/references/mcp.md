@@ -10,7 +10,16 @@ The tool calls for each section of the configuring-connections skill, for agents
 
 ## Writes
 
-**No tool patches a connection.** A whitelisted field -- `name`, the debug window, the concurrency settings, borrowing, auto-recover, and `endUserProvidedFields` (SKILL.md, Connection Operations) -- goes through the UI or the CLI's `connections set`; never fall back to a full update for one. `upsert_connection` with an `_id` is a full PUT: it keeps each stored secret whose `******` mask goes back exactly as read, and clears a secret it leaves out (a static-token connection without its token is refused with 422 instead). A credential or auth-type change needs the new secret, so it's the user's to make in the UI, where re-entering the credential or re-authorizing is part of the save (SKILL.md, Credential Discipline).
+**`patch_connection` makes the targeted changes.** A whitelisted field -- `name`, `aiDescription`, the debug window, the concurrency settings, borrowing, auto-recover, the rate-limit rules, and `endUserProvidedFields` (SKILL.md, Connection Operations) -- goes through `patch_connection`, a JSON Patch that never reads, needs, or changes stored credentials; never fall back to a full update for one. It takes `replace` or `add` to set a value and `remove` to unset it (`null` is refused), and answers 422 `<path> is not a whitelisted property` for any other field. A server that doesn't list `patch_connection` (older than 1.1.0) makes these changes in the UI or with the CLI's `connections set`.
+
+```
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/name", value: "Shopify - US store" }] })
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/debugDate", value: "<ISO time, at most 1 hour ahead>" }] })
+```
+
+**When `upsert_connection` isn't in your tool list** (ChatGPT and Codex), you can't create a connection or make a full update: both carry its credentials. The user creates the connection, and changes its credentials, auth, base URI, headers, or any other non-whitelisted field, in the Celigo UI; give them the settings to enter. Everything else here -- reading, `patch_connection`, deleting, building exports and imports on the connection -- works as written.
+
+`upsert_connection` with an `_id` is a full PUT: it keeps each stored secret whose `******` mask goes back exactly as read, and clears a secret it leaves out (a static-token connection without its token is refused with 422 instead). A credential or auth-type change needs the new secret, so it's the user's to make in the UI, where re-entering the credential or re-authorizing is part of the save (SKILL.md, Credential Discipline).
 
 **Masked credentials.** `list_connections` returns stored credentials as `******`. Sent back unchanged, a mask keeps its stored secret, and `upsert_connection` refuses a body carrying one unless you pass `force: true`. Pass it only with masks this connection's own read returned. The tool's description and error message may say the mask wipes the secret and suggest leaving the masked fields out; leaving them out is what clears them. **Rotating a secret** is the user's job in the Celigo UI: a credential pasted into chat is compromised (see Credential Discipline), so you never write one you were given.
 
@@ -56,6 +65,8 @@ get_schema({ target: "resource", name: "connection/http" })
 upsert_connection({ body: { name: "Shopify - my-store", type: "http", http: { ... } } })
 ```
 
+Without `upsert_connection` in your tool list, the user creates the connection in the Celigo UI: give them the connector, the auth method, and the settings from its form, then read it back with `list_connections` once it exists (Writes).
+
 There is no connector scaffold over MCP: build the body from the connector's `preConfiguredFields` (step 4) and set `http._httpConnectorId` and `http._httpConnectorVersionId` yourself, plus `http._httpConnectorApiId` for a connector with more than one API. A create takes no `_id`. Read the connection back with `list_connections({ _id })`: a connector id that doesn't resolve is dropped rather than refused (SKILL.md, step 4). A *Celigo APIs* connection also needs `accessScope`, which its form doesn't list.
 
 To create at a given concurrency, put the level in `<type>.targetConcurrencyLevel`: a create gets auto-recover unless the body sends `autoRecoverRateLimitErrors: false`, and with it on the body's `<type>.concurrencyLevel` is replaced by the target, or by the adaptor default without one (HTTP 25, so a body asking for 10 can run at 25). `list_connections({ _id })` shows what was stored (SKILL.md, gotcha 11).
@@ -73,6 +84,7 @@ list_connections({})
 list_connections({ _id: "<connectionId>" })
 upsert_connection({ body: { ... } })                                       // create
 upsert_connection({ _id: "<connectionId>", body: { ... } })                // the complete document, only on a connection nothing uses yet -- see Writes
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/name", value: "..." }] })   // a whitelisted field only -- see Writes
 delete_resource({ resourceType: "connections", _id: "<connectionId>" })    // refused (422) while exports, imports, or borrowers still use it
 ```
 
@@ -91,7 +103,11 @@ list_connections({ _id: "<connectionId>" })    // queues[].size -- always presen
 list_connections({ fetchQueueSize: true })     // every connection's queues in one call
 ```
 
-Changing the level -- `<type>.concurrencyLevel`, or `<type>.targetConcurrencyLevel` while `autoRecoverRateLimitErrors` is true -- is a targeted change no MCP tool makes: the user makes it in the UI, or use the CLI (Writes).
+Changing the level is a targeted change: `patch_connection` on `/<type>/targetConcurrencyLevel` while `autoRecoverRateLimitErrors` is true (the platform manages `concurrencyLevel` then), or on `/<type>/concurrencyLevel` while it is false. Values are whole numbers within the account's licensed range (Writes).
+
+```
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/http/targetConcurrencyLevel", value: 10 }] })
+```
 
 ### Auto-recover rate-limit errors
 
@@ -99,15 +115,21 @@ Changing the level -- `<type>.concurrencyLevel`, or `<type>.targetConcurrencyLev
 list_audit_log_entries({ resourceType: "connection", _resourceId: "<connectionId>" })    // where the concurrency adjustments appear
 ```
 
-Re-enabling auto-recover, or turning it off and setting the level in one PATCH, has no MCP tool either -- the UI or the CLI. The records it recovers land in the Resolved errors, which no MCP tool reads.
+Re-enabling auto-recover, or turning it off and setting the level, is one `patch_connection` call:
+
+```
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/autoRecoverRateLimitErrors", value: false }, { op: "replace", path: "/http/concurrencyLevel", value: 4 }] })
+```
+
+The records it recovers land in the Resolved errors, which no MCP tool reads.
 
 ### Borrowing concurrency
 
-Setting or clearing `_borrowConcurrencyFromConnectionId`, and setting the parent's ceiling to the system's limit (`<type>.targetConcurrencyLevel` while its `autoRecoverRateLimitErrors` is true, otherwise `<type>.concurrencyLevel`), are targeted changes with no MCP tool -- the UI or the CLI.
+Setting or clearing `_borrowConcurrencyFromConnectionId` (`replace` with the parent's `_id`, `remove` to stop), and setting the parent's ceiling to the system's limit (`<type>.targetConcurrencyLevel` while its `autoRecoverRateLimitErrors` is true, otherwise `<type>.concurrencyLevel`), are `patch_connection` calls. The parent must exist and may not itself borrow, and a connection others borrow from can't start borrowing (422).
 
 ### Wire-level debug logging
 
-No MCP tool arms a connection's debug window or reads what it captured -- the UI or the CLI.
+`patch_connection` arms the debug window: `replace` on `/debugDate` with an ISO time at most an hour ahead (Writes). No MCP tool reads what it captured -- the UI or the CLI.
 
 ## iClients
 
@@ -127,12 +149,13 @@ delete_resource({ resourceType: "iclients", _id: "<iClientId>" })     // refused
 
 ## Not Available over MCP
 
-- **Any change to an existing connection.** A targeted change (rename, concurrency, borrowing, auto-recover, the debug window, `endUserProvidedFields`) is the UI or the CLI's `connections set`; anything else is the UI. The one exception is a connection nothing uses yet (Writes).
+- **A non-whitelisted change to an existing connection** (credentials, auth, base URI, headers, ...) -- the UI. The one exception is a connection nothing uses yet, through `upsert_connection` where it's listed (Writes). Targeted changes go through `patch_connection`.
+- **Creating a connection, on a client without `upsert_connection`** (ChatGPT, Codex) -- the user creates it in the UI (Writes).
 - **Connection ping.** Read the connection's `offline` flag instead; ping with the CLI or the UI.
 - **A live check of the NetSuite SuiteApp and bundle** (`netsuite.suiteAppInstalled` is only a snapshot from the last authentication) -- the CLI's `connections suiteapp-status`, or the UI.
 - **A Celigo APIs connection's stored `accessScope`** -- the CLI (`celigo platform get v1/accessScope/connections/<id>`) or the UI.
 - **OAuth authorization.** The user authorizes in the Celigo UI, or with the CLI.
-- **A connection's debug logs** -- arming the window and reading what it captured; the UI or the CLI.
+- **Reading a connection's debug logs** -- the UI or the CLI (`patch_connection` arms the window).
 - **A connection's dependents as a read-only report** -- match `_connectionId` across exports and imports instead.
 - **The account index and lint** (keyword search, offline connections in use, orphaned connections) -- list and filter client-side.
 - **Registering a connection on an integration**, or deregistering it -- the UI, or the CLI's `integrations register-connections` and `integrations deregister-connections`.

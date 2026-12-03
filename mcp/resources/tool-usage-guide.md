@@ -46,7 +46,8 @@ Before creating new resources, always check what already exists:
 | Find existing resources | `list_flows`, `list_connections`, `list_exports`, `list_imports` | Check what exists before building |
 | Find pre-built integrations | `list_marketplace` | Always check templates before building from scratch; `install_template` to install, with a `connectionMap` from the preview |
 | Find / inspect connectors | `get_schema` (`target='connector'` or `connector_openapi`) | HTTP catalog entry by id/name, or native app metadata via connection `_id` |
-| Set up credentials | `upsert_connection` | Omit `_id` to create; provide `_id` to update (full-document PUT) |
+| Set up credentials | `upsert_connection` | Omit `_id` to create; provide `_id` to update (full-document PUT). Not listed for ChatGPT and Codex: the user creates the connection and enters its credentials in the Celigo UI |
+| Rename a connection, set its debug window, concurrency or rate limits | `patch_connection` | JSON Patch on whitelisted paths; never touches credentials |
 | Build data source step | `upsert_export` | Requires a connection first |
 | Build data destination step | `upsert_import` | Requires a connection first |
 | Build a pipeline | `upsert_flow` | Requires exports and imports first; create with `disabled: true` |
@@ -87,7 +88,7 @@ When a flow is failing, follow this sequence:
 ## Connection Setup Workflow
 
 1. **Check for a pre-built connector** — `get_schema` with `target='connector'` and the application / connector name.
-2. **Create the connection** — `upsert_connection` (omit `_id`) with the correct type and auth configuration.
+2. **Create the connection** — `upsert_connection` (omit `_id`) with the correct type and auth configuration. Without `upsert_connection` in your tool list (ChatGPT, Codex), the user creates it in the Celigo UI; give them the settings to enter.
 3. **Get metadata** — `get_schema` with `target='connector'` and `name` set to the new connection `_id` to discover available record types and fields.
 
 ## Resource Schema Workflow
