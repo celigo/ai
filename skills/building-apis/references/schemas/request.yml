@@ -9,7 +9,9 @@ Request:
     carry both, or the write fails with 422 `invalid_api_builder_request`. For
     script-mode APIs, populate `script` with `_scriptId` and `function`; the
     `builder` field is ignored. On PUT, send the complete object — omitted
-    fields revert to defaults.
+    fields revert to defaults, except `disabled` on a builder-mode API, which
+    is left unset (the API reads back with no `disabled` key), and except where
+    a field's own description says otherwise.
 
     Set `type` explicitly to `builder` or `script`. The server infers `script`
     when `type` is omitted, but new APIs must declare it.

@@ -69,6 +69,10 @@ Jdbc:
         form so builders produce connectable configurations.
       description: |
         Execution strategy for the SQL operation. REQUIRED. Must be an array with one value.
+        Sent with `per_record` or `per_page`, `mappings` (Mapper 2.0) and `mapping`
+        (Mapper 1.0) are not stored — the save answers 201 / 200 and the import holds
+        neither — so a renamed column or a fixed value is written in the SQL in `query`;
+        `bulk_insert` keeps them.
 
         **Decision tree**
 

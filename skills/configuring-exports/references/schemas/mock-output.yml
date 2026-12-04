@@ -73,9 +73,15 @@ MockOutput:
     `POST /v1/exports/preview` reads the `mockOutput` in its request body, not the saved one. For
     an export the preview supports (an HTTP export, for example), a body that carries it (as an
     export read back with GET does) returns that snapshot as a lone `parse` stage without calling
-    the source; remove `mockOutput` from the body to preview live records. A body mock with an
-    empty or missing `page_of_records` still skips the source and returns 200 with empty `data`
-    and an empty `parse` stage.
+    the source; remove `mockOutput` from the body to preview live records. On an FTP export or
+    an HTTP export in file mode with `file.output: records`, and on an FTP export with
+    `file.type: csv` and `file.output` set to `metadata` or omitted, remove a non-empty
+    `sampleData` too before a preview meant to read the source: text there keeps the source
+    from being read (with `records` or the output omitted, it is parsed and returned as the
+    records). In any other case of an FTP or file-mode HTTP export, such as a blob export,
+    whether a `sampleData` keeps the source from being read is not documented. A body mock with
+    an empty or missing `page_of_records` still skips the source and returns 200 with empty
+    `data` and an empty `parse` stage.
 
     **Limitations**
 

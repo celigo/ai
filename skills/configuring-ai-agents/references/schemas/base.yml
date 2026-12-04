@@ -901,6 +901,15 @@ ImportBase:
           Do not set this field unsolicited; the v2 default produces better
           output for modern connectors.
 
+          Not stored on an ``RDBMSImport`` whose ``queryType`` is
+          ``per_record``, ``per_page`` or ``first_page``, nor on a
+          ``JDBCImport`` whose ``queryType`` is ``per_record`` or
+          ``per_page``: a POST that carries this field answers 201 and a PUT
+          200, and the saved import holds no ``mapping``. Do not set it
+          there, even when the user asks for Mapper 1.0 — write a renamed
+          column or a fixed value in the import's SQL instead (see
+          ``rdbms.queryType``). With ``bulk_insert`` the field is stored.
+
           An import that carries both this field and ``mappings`` runs only
           ``mappings``: the Mapper 1.0 rows are ignored, with no error. A
           conversion to Mapper 2.0 therefore translates every row and removes
@@ -912,7 +921,9 @@ ImportBase:
           for example when wrapping a legacy v1 connector or migrating
           from an older integration.  Those adaptors default to Mapper 2.0
           at ``mappings.yml#/Mappings``; emit this shape only when V1 is
-          intended.
+          intended — and never on a database import that runs a SQL
+          statement (``queryType`` ``per_record``, ``per_page``,
+          ``first_page``), where a save stores none (Adaptor routing above).
 
           Shape is a flat ``{fields, lists}`` pair: ``fields`` maps body-level
           destination columns; ``lists`` maps source arrays into destination
@@ -999,8 +1010,22 @@ ImportBase:
         structure — renaming fields, converting types, building nested objects, and applying
         formulas or lookups to derive values. The mapped output builds only the request this
         import sends: the next step receives the record as it arrived here, plus whatever this
-        step's response mapping merges back.
+        step's response mapping merges back. A database import that runs a SQL statement
+        (query type `per_record`, `per_page` or `first_page`) stores no mappings.
       x-celigo-ai-guidance:
+        - |-
+          ## Database imports that run a SQL statement hold no mappings
+
+          On an ``RDBMSImport`` whose ``queryType`` is ``per_record``,
+          ``per_page`` or ``first_page``, and on a ``JDBCImport`` whose
+          ``queryType`` is ``per_record`` or ``per_page``, this field is not
+          stored: a POST that carries it answers 201 and a PUT 200, and the
+          saved import holds no mappings (the Mapper 1.0 ``mapping`` field
+          the same). Write a renamed column or a fixed value in the
+          import's SQL (``rdbms.query`` / ``jdbc.query``) instead;
+          ``rdbms.query`` reads the record as it arrives (see that field).
+          An import whose ``queryType`` is ``bulk_insert`` keeps the
+          mappings it is sent.
         - |-
           ## Extract evaluation root
 

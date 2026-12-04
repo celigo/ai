@@ -11,8 +11,9 @@ MCP:
   # invalid" — enum narrowed below, not inherited from http.yml). token additionally requires
   # http.auth.token.token (a connection with a static token POSTs 201; without one the API instead
   # demands token.refreshMethod for a refresh flow). oauth/custom have no API-enforced credential
-  # requireds (both POST 201 with only the type); http._iClientId is form-derived — flagged on the
-  # field. Nested if/then/else inside the http object, no allOf.
+  # requireds (both POST 201 with only the type; oauth also POSTs 201 with clientRegistration
+  # "preregistered" and no iClient, probed 2026-12-02); http._iClientId is form-derived — flagged on
+  # the field. Nested if/then/else inside the http object, no allOf.
   required:
     - serverURL
     - http
@@ -81,13 +82,16 @@ MCP:
           format: objectId
           x-celigo-refModel: iclients
           description: |
-            Reference to an OAuth iClient for OAuth-based MCP authentication.
-            Required when http.auth.type is "oauth".
+            Reference to the OAuth iClient that supplies the client ID and secret of a
+            pre-registered OAuth client. Set it when http.auth.type is "oauth" and
+            http.auth.oauth.clientRegistration is "preregistered" or unset; leave it out when
+            clientRegistration is "automatic", where integrator.io registers its own client.
           examples:
             - 66a1b2c3d4e5f60718293a4b
           x-celigo-ui-override: >-
-            Required by the connection form for oauth auth; the OAuth authorization is completed
-            after the connection is created.
+            Required by the connection form when the client registration is Pre-registered client:
+            the form shows the OAuth 2.0 client only then, and saves none under Automatic. The
+            OAuth authorization is completed after the connection is created.
         auth:
           type: object
           required:
@@ -105,7 +109,7 @@ MCP:
                 - custom
               x-enumDescriptions:
                 token: API key or bearer token; set auth.token.token (sent via header, URL parameter, or request body).
-                oauth: OAuth 2.0; reference an OAuth iClient via http._iClientId and complete the authorization after the connection is created.
+                oauth: OAuth 2.0; integrator.io registers its own client (auth.oauth.clientRegistration "automatic") or uses the iClient in http._iClientId ("preregistered"), and the authorization is completed after the connection is created
                 custom: No built-in auth; place credentials in http.headers or the http.encrypted / http.unencrypted custom fields.
               description: |-
                 Authentication method for the MCP server. Determines which auth sub-fields apply.
@@ -148,7 +152,8 @@ MCP:
             Encrypted custom fields for sensitive MCP configuration. Sent as an object;
             returned as the masked string `"******"` on responses.
       # auth.type credential rule — else-if (no allOf).
-      # token -> auth.token.token; oauth -> _iClientId (form-derived); custom -> no extra requireds.
+      # token -> auth.token.token; oauth -> _iClientId unless clientRegistration is automatic
+      # (form-derived); custom -> no extra requireds.
       if:
         properties:
           auth:
@@ -206,6 +211,23 @@ MCP:
         - |-
           The auth.type MUST be one of: "token", "oauth", or "custom".
           Other auth types (basic, cookie, jwt, etc.) are not supported for MCP connections.
+        - |-
+          For oauth, take the client registration from the server: call
+          POST /v1/connections/mcp/discover with the serverURL first and follow the
+          auth.clientRegistration it answers. "automatic" (status "found"): send
+          auth.oauth.clientRegistration "automatic" and no _iClientId, scope, authURI, or
+          tokenURI; the save returns 201 and stores grantType "authorizecode".
+          "preregistered" (status "partial"): send "preregistered" with the _iClientId of a
+          client the user registered with the vendor.
+        - |-
+          Status "none" and a 422 from discovery name no client registration, so do not
+          choose one from them. Retry a 422 "MCP_DISCOVERY_TIMEOUT"; otherwise ask the user
+          how the server authenticates.
+        - |-
+          The save does not check the server: clientRegistration "automatic" is accepted
+          with 201 for a server whose discovery answers status "none", so a 201 does not
+          confirm the mode. "automatic" together with _iClientId fails with 422
+          "mcp_client_registration_conflict".
   x-celigo-ai-guidance:
     - |-
       MCP connections enable Celigo to call tools exposed by an external MCP server
@@ -220,3 +242,6 @@ MCP:
       MCP connections authenticate via the http sub-object, which reuses the same
       auth configuration as HTTP connections but with a restricted set of auth types.
       Only "token", "oauth", and "custom" are valid for MCP connections.
+      An "oauth" connection gets its OAuth client one of two ways, chosen by
+      http.auth.oauth.clientRegistration: "automatic" needs no iClient, "preregistered"
+      uses the iClient in http._iClientId.

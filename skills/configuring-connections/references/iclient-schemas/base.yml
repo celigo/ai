@@ -2631,24 +2631,10 @@ IClientBase:
               ## IMPLEMENTATION GUIDANCE:
               - Provide the plaintext private key value here to set/update it (often PEM formatted).
               - To keep the stored private key on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
-            - |-
-              Set the Salesforce private key value used for authentication flows such as JWT
-              bearer token OAuth;
-              this is the value you provide to configure or update the Salesforce iClient.
-              Internally,
-              integrator.io stores this key encrypted at rest (for example as
-              `privateKey_crypt`/`privateKey_salt` fields in the underlying model),
-              and API responses typically return a masked value (e.g.,
-              `"******"`) when a key is already set.
-            - |-
-              Set the Salesforce private key value used for authentication flows such as JWT
-              bearer token OAuth;
-              this is the value you provide to configure or update the Salesforce iClient.
-              Internally,
-              integrator.io stores this key encrypted at rest (for example as
-              `privateKey_crypt`/`privateKey_salt` fields in the underlying model),
-              and API responses typically return a masked value (e.g.,
-              `"******"`) when a key is already set.
+            - >-
+              A Salesforce connection on the jwtBearerToken flow needs no iClient: with
+              `salesforce._iClientId` unset it signs in through Celigo's pre-configured Connected
+              App. Never create an iClient with this field in order to use that flow.
             - |-
               Set the Salesforce private key value used for authentication flows such as JWT
               bearer token OAuth;
