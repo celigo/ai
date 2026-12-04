@@ -6,12 +6,12 @@ description: >-
   MCP tools. Organized by resource with paths, HTTP methods, and MCP
   tool-name mappings. Use this when you need to understand the underlying
   API for a tool, or to discover endpoints/tools by resource. Links to
-  the authoritative OpenAPI spec in the integrator-api-specs repo.
+  the authoritative OpenAPI specs, published on npm as @celigo/api-specs.
 mimeType: text/markdown
 ---
 # Celigo API Reference (OpenAPI v1)
 
-This resource summarizes the Celigo integrator.io public REST API (v1) that backs the Celigo MCP tools. The authoritative, machine-readable source is the OpenAPI 3.1 specification in the sibling repository [`integrator-api-specs`](https://github.com/celigo/integrator-api-specs) (source under `specs/v1/`, bundled to `dist/v1/openapi.yaml`).
+This resource summarizes the Celigo integrator.io public REST API (v1) that backs the Celigo MCP tools. The authoritative, machine-readable source is the set of OpenAPI 3.2 specifications published on npm as [`@celigo/api-specs`](https://developer.celigo.com/api/using-the-api/openapi-specs): one self-contained document per resource under `dist/` (for example `dist/flow.yml`), with every `$ref` inlined.
 
 This page only documents endpoints currently exposed as MCP tools by this server. The Celigo API is much larger; see the canonical OpenAPI spec for the complete surface.
 
@@ -125,6 +125,5 @@ Each tool belongs to release phase 1 or 2, and the server's `ENABLED_PHASES` set
 ## Where to Find More
 
 - API reference, one page per resource: https://developer.celigo.com/api/api-reference
-- Full OpenAPI spec (source): https://github.com/celigo/integrator-api-specs/tree/main/specs/v1
-- Bundled spec (dist): https://github.com/celigo/integrator-api-specs/tree/main/dist/v1
+- Full OpenAPI specs as files, one per resource under `dist/`: the `@celigo/api-specs` npm package, described at https://developer.celigo.com/api/using-the-api/openapi-specs
 - The tools this server offers, with their parameters: its own tool list (`tools/list`)
