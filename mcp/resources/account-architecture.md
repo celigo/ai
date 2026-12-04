@@ -65,7 +65,7 @@ Structure alone doesn't tell you how *urgent* a risk is — traffic does.
 
 The structural finding is identical; the volume flowing through the node is what makes it urgent or not. When ranking risks or dependents, reach for real traffic and volume numbers rather than ordering by structure or name relevance alone. Call out high-traffic dependents first.
 
-Traffic numbers come from run history: a flow's own runs (`list_flow_runs`, or `celigo jobs` and `celigo flows run-stats` in the CLI), or the per-flow run statistics the dashboard uses. Those statistics cover about the last 24 hours unless you pass a window, and they leave out flows with no runs in it — a quiet flow is missing from them, not zero.
+Traffic numbers come from run history: a flow's own runs (`list_flow_runs`, or `celigo jobs` and `celigo flows run-stats` in the CLI), or the per-flow run statistics the dashboard uses (`celigo jobs run-stats`). Those statistics cover about the last 24 hours unless an API request passes another window in `time_gt` (`celigo jobs run-stats` takes none, and no MCP tool returns these statistics), and they leave out flows with no runs in it — a quiet flow is missing from them, not zero. `celigo flows run-stats` reads one flow's runtime history, by default over the 30 days before the end of its window.
 
 ## Edges of the model
 
