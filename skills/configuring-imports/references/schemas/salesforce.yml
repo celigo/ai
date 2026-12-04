@@ -69,20 +69,38 @@ Salesforce:
             x-celigo-agent:
               - handlebars
             description: |
-              SOQL ``WHERE`` clause that identifies the matching Salesforce
-              record. Use Handlebars expressions (triple braces recommended:
-              ``{{{field}}}``) to inject values from the incoming source record.
-              Wrap the whole expression in parentheses.
+              SOQL condition (without the ``WHERE`` keyword) that identifies
+              the matching Salesforce record. The Salesforce adaptor evaluates
+              it like ``idLookup.whereClause``: as Handlebars against the
+              incoming record's own fields, writing a typed reference as a
+              SOQL literal of that type.
 
               Examples:
               - ``(Id = {{{id [Customer SFDC ID]}}})``
-              - ``(Email = '{{{email}}}')``
+              - ``(Email = {{{email Email}}})``
               - ``(External_Id__c = {{{string externalId}}} AND IsActive = true)``
-
-              Celigo's Handlebars helpers (``string``, ``id``, ``double``,
-              ``bool``, ``date``) produce correctly-typed SOQL literals —
-              prefer them over manual quoting. String values wrap in single
-              quotes; numeric/id values do not.
+            x-celigo-ai-guidance:
+              - |-
+                Compare a Salesforce field with a record value through a typed
+                reference, ``{{{<type> <field>}}}``, with no quotes around it:
+                ``string`` writes the value in single quotes with apostrophes
+                escaped, ``id`` writes it in single quotes, ``double`` writes
+                a bare number, ``boolean`` writes ``true`` or ``false``, and
+                ``date`` takes the value's format first
+                (``{{{date "YYYY-MM-DD" CloseDate}}}`` writes ``2026-11-26``).
+                ``idLookup.whereClause`` lists every typed word.
+              - |-
+                A word that is not a typed helper fails the mapped field for
+                every record: ``{{{bool Active}}}`` answers
+                ``cannot_evaluate_handlebars`` — Unable to process lookup
+                search key for field "<field>": Missing helper: "bool". The
+                checkbox word is ``boolean``.
+              - |-
+                Field references read the incoming record directly
+                (``{{{string CustomerName}}}``); ``record.<field>`` and
+                ``data.<field>`` are not defined in the clause and are written
+                as ``null``. On a one-to-many import the record is the child,
+                and its parent's fields are under ``_PARENT``.
           map:
             type: [object, 'null']
             description: |
@@ -228,7 +246,7 @@ Salesforce:
             "api": "soap",
             "sObjectType": "Vendor__c",
             "idLookup": {
-              "whereClause": "Name = '{{{VendorName}}}'"
+              "whereClause": "(Name = {{{string VendorName}}})"
             }
           }
           ```
@@ -243,7 +261,7 @@ Salesforce:
             "api": "soap",
             "sObjectType": "Account",
             "idLookup": {
-              "whereClause": "Id = '{{{AccountId}}}'"
+              "whereClause": "(Id = {{{id AccountId}}})"
             }
           }
           ```
@@ -272,7 +290,7 @@ Salesforce:
             "api": "soap",
             "sObjectType": "Customer__c",
             "idLookup": {
-              "whereClause": "Name = '{{{CustomerName}}}'"
+              "whereClause": "(Name = {{{string CustomerName}}})"
             }
           }
           ```
@@ -639,142 +657,31 @@ Salesforce:
           type: string
           x-celigo-agent:
             - handlebars
+          x-celigo-handlebars-context: pre-mapped
           description: |-
-            SOQL condition (without the `WHERE` keyword) that finds existing Salesforce records for each incoming record. Required when `operation` is `update`, `delete`, or `addupdate`, and for `insert` with `ignoreExisting`; for `upsert`, use `extract` instead. Reference incoming fields with triple-brace Handlebars and wrap string values in single quotes (e.g. `Email = '{{{Email}}}'`) — triple braces emit the raw value without HTML-escaping, which would corrupt characters like `&` or `'`. Combine conditions with `AND`/`OR`.
+            SOQL condition (without the `WHERE` keyword) that finds the existing Salesforce record for each incoming record. Required when `operation` is `update`, `delete`, or `addupdate`, and for `insert` with `ignoreExisting`; for `upsert`, use `extract` instead. The Salesforce adaptor evaluates it as Handlebars against the incoming record — its own fields at the root, before the mappings run — and writes a typed reference as a SOQL literal of that type: `(Name = {{{string CustomerName}}})`.
           x-celigo-ai-guidance:
             - |-
-              ## FIELD BEHAVIOR:
-              - Specifies a SOQL conditional expression to match existing records in Salesforce
-              - Omit the "WHERE" keyword - only provide the condition expression
-              - Supports Handlebars {{{fieldName}}} syntax to reference incoming data fields
-              - Supports SOQL operators: =, !=, >, <, >=, <=, LIKE, IN, NOT IN
-              - Supports logical operators: AND, OR, NOT
-              - Can use parentheses for grouping complex conditions
-              - The clause is evaluated for each incoming record to find matching Salesforce records
+              Compare a Salesforce field with a record value through a typed reference, `{{{<type> <field>}}}`, with no quotes around it. `string`, `id`, `reference`, `picklist`, `multipicklist`, `email`, `phone`, `textarea` and `address` write the value in single quotes with apostrophes escaped (`{{{string Name}}}` on `O'Brien` writes `'O\'Brien'`); `double`, `int`, `currency` and `percent` write a bare number; `boolean` writes `true` or `false`. For `string`, `double`, `int` and `boolean`, an empty, null or missing value is written as `null`.
             - |-
-              ## IMPLEMENTATION GUIDANCE:
-              - Write the clause following SOQL syntax rules, omitting the "WHERE" keyword
-              - Use {{{fieldName}}} syntax to reference values from incoming records
-              - Wrap string values containing spaces in single quotes: `Name = '{{{FullName}}}'`
-              - Numeric and boolean values don't need quotes: `Age = {{{Age}}}`
-              - Use indexed fields (Email, External ID) for better performance
-              - Keep the clause selective to minimize records returned
-              - Validate syntax before deployment to prevent runtime errors
+              Choose the typed word by the Salesforce field being compared. Salesforce refuses a mismatch for every record with `INVALID_FIELD`, in a message that names the field's type: a bare number against the text field `Name` answers "value of filter criterion for field 'Name' must be of type string and should be enclosed in quotes", and a quoted value against a number field or a checkbox answers "must be of type integer and should not be enclosed in quotes" or "must be of type boolean and should not be enclosed in quotes".
             - |-
-              ## EXAMPLES:
-
-              ### Update by Email:
-              ```json
-              {
-                "operation": "update",
-                "idLookup": {
-                  "whereClause": "Email = '{{{Email}}}'"
-                }
-              }
-              ```
-              Finds records with matching Email for update
-
-              ### Insert with ignore existing by Email:
-              ```json
-              {
-                "operation": "insert",
-                "idLookup": {
-                  "whereClause": "Email = '{{{Email}}}'"
-                }
-              }
-              ```
-              With `ignoreExisting: true` set at the import level (not in this object), checks if a record with matching Email exists; if found, skips creation
-
-              ### Addupdate (create or update) by Email:
-              ```json
-              {
-                "operation": "addupdate",
-                "idLookup": {
-                  "whereClause": "Email = '{{{Email}}}'"
-                }
-              }
-              ```
-              Updates if Email matches, creates new record if not found
-
-              ### Delete by Account Number:
-              ```json
-              {
-                "operation": "delete",
-                "idLookup": {
-                  "whereClause": "AccountNumber = '{{{AcctNum}}}'"
-                }
-              }
-              ```
-              Finds records with matching AccountNumber for deletion
-
-              ### Complex AND logic:
-              ```json
-              {
-                "operation": "update",
-                "idLookup": {
-                  "whereClause": "Name = '{{{ProductName}}}' AND ProductFamily__c = '{{{Family}}}'"
-                }
-              }
-              ```
-              Matches records where both Name AND ProductFamily match
-
-              ### Complex OR logic:
-              ```json
-              {
-                "operation": "update",
-                "idLookup": {
-                  "whereClause": "Email = '{{{Email}}}' OR Phone = '{{{Phone}}}'"
-                }
-              }
-              ```
-              Matches records where Email OR Phone matches
-
-              ### String with spaces:
-              ```json
-              {
-                "operation": "update",
-                "idLookup": {
-                  "whereClause": "Name = '{{{FullName}}}'"
-                }
-              }
-              ```
-              Note: Single quotes around {{{FullName}}} handle names with spaces like "John Smith"
+              `date` and `datetime` take the value's own format as their first argument: `{{{date "YYYY-MM-DD" CloseDate}}}` writes `2026-11-26` and `{{{datetime "YYYY-MM-DDTHH:mm:ss.SSSZ" ModifiedAt}}}` writes `2026-11-26T12:46:08.000Z`; with the format first, `date` writes an empty, null or missing value as `null`.
             - |-
-              ## IMPORTANT NOTES:
-              - **REQUIRED** for update, delete, addupdate, and insert (with ignoreExisting)
-              - DO NOT use for upsert operations - use `extract` instead
-              - Use {{{fieldName}}} to reference incoming data fields
-              - String values with spaces must be wrapped in single quotes
-              - Numeric and boolean values don't need quotes
-              - Poor clause design can impact performance and hit governor limits
-              - Always test in sandbox before production deployment
+              With the field alone (`{{{date CloseDate}}}`) the record's date is never written. `date` answers `cannot_evaluate_handlebars` on `update` — "Failed to generate message from template: SALESFORCE_INCORRECT_DATE_FORMAT." for a string value, "expecting a format string for date converstion" for a null, missing or non-string value — and writes an empty string as the day of the run. `datetime` with the field alone answers `cannot convert "the model." with format "<value>" to datetime` for a string value and writes an empty string as midnight of the day of the run.
             - |-
-              ## WHEN NOT TO USE:
-              - **upsert** — DO NOT use; use `extract` instead
-              - **insert without ignoreExisting** — Not needed for simple inserts
+              A word that is not one of the typed helpers above (`bool`, `text`, `url`) fails the record on `update` with `cannot_evaluate_handlebars`: Unable to process lookup search key for field "Id": Missing helper: "bool" — the message names the word. On `addupdate`, and on `insert` with `ignoreExisting`, a clause the adaptor cannot evaluate — such a word, or `date` with the field alone on a value — raises no error: the lookup is skipped and the record is created as new, a known issue.
             - |-
-              To determine if a record exists in Salesforce,
-              define a SOQL query WHERE clause for the sObject type selected above.
-              For example, if you are importing contact records with a unique email,
-              your WHERE clause should identify contacts with the same email.
+              Field references read the incoming record directly: `{{{string CustomerName}}}`, `{{{string customer.name}}}`, `{{{string [Customer Name]}}}`. `record.<field>` and `data.<field>` are not defined in the clause and are written as `null`. On a one-to-many import the clause is evaluated once per child record, with the child's fields at the root and its parent's under `_PARENT`.
             - |-
-              Handlebars statements are allowed,
-              and more complex WHERE clauses can contain AND and OR logic.
-              For example, when the product name alone is not unique,
-              you can define a WHERE clause to find any records where the product name exists
-              AND the product also belongs to a specific product family,
-              resulting in a unique product record that matches both criteria.
+              A source field named like a typed helper (`id`, `email`, `phone`) cannot be read on its own — `'{{{email}}}'` calls the helper and Salesforce rejects the query. Read it through a typed reference: `(Email = {{{email email}}})`, `(Id = {{{id id}}})`.
             - |-
-              To find string values that contain spaces, wrap them in single quotes,
-              for example:
-            - Name = 'John Smith'
+              A value quoted by hand, `Name = '{{{CustomerName}}}'`, is sent as written, so a value containing an apostrophe produces a query Salesforce rejects with `MALFORMED_QUERY` and that record fails; quotes around a typed reference do the same.
             - |-
-              ## WHEN TO USE (REQUIRED FOR):
-              - **update** — REQUIRED to identify which records to update
-              - **delete** — REQUIRED to identify which records to delete
-              - **addupdate** — REQUIRED to identify existing records (update if found, insert if not)
-              - **insert with ignoreExisting: true** — REQUIRED to check if records exist (skip if found)
-          examples: ["Email = '{{{Email}}}'", "External_Id__c = '{{{externalId}}}'"]
+              Everything outside the Handlebars expressions is sent to Salesforce as written — `AND`, `LIKE`, `IN (...)` and parentheses pass through — and Celigo's general Handlebars helpers work inside the clause (`{{{string (trim CustomerName)}}}`). The save stores any text here without checking it, so a clause that cannot be evaluated or that Salesforce rejects shows only when the import runs.
+            - |-
+              The typed helpers belong to the Salesforce adaptor: `POST /v1/processors/handlebars` answers 422 `cannot_evaluate_handlebars` — Missing helper: "string" — for a clause that uses one, with or without the import in the request's options.
+          examples: ["(Email = {{{email Email}}})", "(External_Id__c = {{{string externalId}}})"]
       description: |-
         Controls how existing Salesforce records are matched before writing. Set exactly one of `extract` (for `upsert`) or `whereClause` (for `update`, `delete`, `addupdate`, and `insert` with `ignoreExisting`); omit for plain inserts.
 
@@ -842,7 +749,7 @@ Salesforce:
           ### For update/delete/addupdate:
           ```json
           {
-            "whereClause": "Email = '{{{Email}}}'"
+            "whereClause": "(Email = {{{email Email}}})"
           }
           ```
         - |-
@@ -867,7 +774,7 @@ Salesforce:
           {
             "operation": "update",
             "idLookup": {
-              "whereClause": "Email = '{{{Email}}}'"
+              "whereClause": "(Email = {{{email Email}}})"
             }
           }
           ```

@@ -103,6 +103,7 @@ Rdbms:
         SQL statements to execute; required when queryType is `["per_record"]`, `["per_page"]`, or `["first_page"]`, and typically contains a single statement.
         Each element is a complete SQL statement as a plain string — never a single bare string and never an array of objects (objects cause a Cast error).
         Inject values from the incoming record with Handlebars using the `record.` prefix: double braces for strings and dates (`{{record.name}}`; the platform quotes the value and escapes its apostrophes) and triple braces for numbers (`{{{record.quantity}}}`).
+        With `queryType` `per_record`, `per_page` or `first_page` the statement reads the record as it arrives at the step, under the source's own field names: such an import stores no mappings (see `queryType`), so a column named differently from its source field reads the source field, and a fixed value is a literal in the statement.
         Rendering is strict: a reference the render model cannot resolve (a bare `{{name}}` without prefix, or `record.*` when the arriving record is a grouped array) fails the step with `cannot_evaluate_handlebars` — it does not render an empty value.
         `record` and `rows` are aliases chosen by the arriving data's shape: an object record binds `record` (`rows` undefined); a grouped array-record (e.g. upstream `groupByFields`) binds `rows` (`record` undefined) — address grouped rows as `{{rows.0.field}}` or iterate `{{#each rows}}`.
         Double braces (`{{record.field}}`) output a string value wrapped in single quotes with embedded quotes doubled, while triple braces output it raw; block helpers such as `{{#each}}` and `{{#if}}` use double braces as normal. In Snowflake queries a JSON number or boolean renders bare under double braces too (observed in export queries).
@@ -111,6 +112,9 @@ Rdbms:
         - |-
           Use Handlebars to inject values from incoming records.
           RDBMS queries REQUIRE the `record.` prefix on every field substitution.
+        - |-
+          ## RENAMED COLUMNS AND FIXED VALUES GO IN THE STATEMENT
+          With `queryType` `per_record`, `per_page` or `first_page` nothing renames a field or adds a value before the statement runs: `mappings` sent with the import are not stored (see `queryType`). Write the source field's own name in the value and a fixed value as a literal — `INSERT INTO orders (order_total, batch_id) VALUES ({{{record.orderTotal}}}, 1)` for a source field `orderTotal` loaded into the column `order_total` with a fixed `batch_id`. Observed in flow runs on Snowflake: `record` (`per_record`) and each `batch_of_records` entry's `record` (`per_page`, `first_page`) are the record as it arrived. A statement that reads a destination-named field the record does not carry fails the record there (`per_record`, `{{{record.order_total}}}`: `cannot_evaluate_handlebars`, "order_total" not defined in the model) or, behind a guard in a per-page loop (`{{#if (eq this.record.order_total null)}}NULL{{else}}{{this.record.order_total}}{{/if}}`), writes NULL.
         - |-
           ## FORMAT — ARRAY OF STRINGS
           This field is an ARRAY OF STRINGS, not a single string and not an array of objects.
@@ -224,6 +228,7 @@ Rdbms:
         Prefer the highest-performance type the operation supports: bulk_load (Snowflake, Google BigQuery, Microsoft SQL Server on a cloud connection, Azure Synapse and Amazon Redshift — handles INSERT, upsert via `bulkLoad.primaryKeys`, and custom merge or ignore-existing logic via `bulkLoad.overrideMergeQuery`), then bulk_insert for pure INSERTs, then per_page, then per_record only when the logic cannot be expressed as a batch operation.
         For UPDATE, UPSERT, or ignore-existing logic on databases without bulk_load support, use per_page or per_record with `query` — bulk_insert has no duplicate-checking logic. Prefer per_page when the statement can loop `batch_of_records`, and use per_record when the SQL can't be written as one batch statement.
         Set a single value; do not combine types or use the legacy INSERT and UPDATE values.
+        The import's mappings run only with bulk_insert and bulk_load, where each mapped field is a column written; with per_record, per_page and first_page a save stores no mappings on the import and the statement in `query` reads the record as it arrives.
         per_page statements render against the whole batch (`batch_of_records`) rather than a single record — loop with `{{#each batch_of_records}}...{{record.fieldName}}...{{/each}}`, with the same quoting as `query` (double braces for strings, triple for numbers).
 
         `bulk_load` — Stages the records as files and loads them with the database's native COPY / bulk mechanism for maximum throughput; supports INSERT, upsert via bulkLoad.primaryKeys, and custom merge or ignore-existing logic via bulkLoad.overrideMergeQuery; available on Snowflake, Google BigQuery, Microsoft SQL Server (cloud connections), Azure Synapse and Amazon Redshift (NetSuite Analytics Warehouse has it through the JDBC import). The import form calls it "Use optimized bulk load (recommended for larger imports)" and, beside it, calls bulk_insert "Use batch insert SQL query". A connection that routes through an on-premise agent can't take it: the save is refused with 422 `bulk_load_agent_not_supported`.
@@ -232,6 +237,10 @@ Rdbms:
         `per_record` — Executes one SQL statement per record, giving full control over individual record SQL; available for all RDBMS types.
       x-celigo-ai-guidance:
         - '**CRITICAL: This field DETERMINES whether `query` or `bulkInsert` is required.**'
+        - |-
+          ## MAPPINGS OR SQL — where a renamed column or a fixed value goes
+          - `["bulk_insert"]` / `["bulk_load"]`: in the import's `mappings` — each mapped field (`generate`) is a column of the destination table, so a rename is a mapping row and a fixed value a hard-coded row. On Snowflake a `bulk_insert` import that carries no mappings fails every record with `mapping_missing` ("Please ensure to provide the mapping for Bulk Import.").
+          - `["per_record"]` / `["per_page"]` / `["first_page"]`: in the SQL in `query`, which reads the source's own field names. Do not send `mappings` (Mapper 2.0) or `mapping` (Mapper 1.0) with these: a POST that carries either answers 201 and a PUT 200, and neither is stored (all three types, observed on Snowflake and PostgreSQL connections), and a PUT that changes a `bulk_insert` import to `per_page` removes the mappings it held. A PUT that changes a `per_page` import to `bulk_insert` and carries `mappings` keeps them.
         - |-
           ## DECISION TREE (Follow in order):
 

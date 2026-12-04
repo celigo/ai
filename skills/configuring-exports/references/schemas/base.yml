@@ -217,6 +217,13 @@ ExportBase:
           source. A flow references such an export only as its top-level `_exportId` — in
           `pageGenerators` it is refused (see the flow schema).
         - |-
+          An AS2 export (`adaptorType: AS2Export`) is a listener — the trading partner sends
+          the files — so send `type: webhook`, as the export form always does. When the export
+          carries `file` settings, a create that omits `type` and an update that sends
+          `type: null` are both saved with `webhook` by the server. The export keeps its `file`
+          settings and `_ediProfileId` under `webhook`; its preview parses the text in
+          `sampleData` (see that field).
+        - |-
           ### Type is an INTENT decision, not an endpoint-capability decision
 
           Uncertainty about which specific endpoint field implements the
@@ -249,7 +256,7 @@ ExportBase:
         - stream
         - all
       x-enumDescriptions:
-        webhook: Creates an HTTP endpoint that listens for incoming requests in real time.
+        webhook: Listens for incoming requests in real time — an HTTP endpoint (webhook listener) or an AS2 export a trading partner sends files to.
         test: Retrieves a limited subset of records for testing and validation purposes.
         delta: Retrieves only records changed since the last export execution.
         once: Retrieves records one time and marks them as processed in the source system.
@@ -843,8 +850,29 @@ ExportBase:
         with the export's `file` settings and return the records — except when the doc also
         carries a Transformation 2.0 (a known issue, described in the guidance). An
         object or array value there fails the preview with 422 `sample_data_invalid` on each
-        of the three preview routes.
+        of the three preview routes. On an AS2 export (`type: webhook`) it is likewise the text
+        of a sample of a file the trading partner sends: the preview endpoints parse it with
+        the export's `file` settings, and an object or array value fails the same way.
+        On an export that parses files from a source — an FTP export, or an HTTP export in
+        file mode (`http.type: file`), with `file.output: records` — it is the text of a
+        sample of those files, and a preview answers from it without reading the source:
+        non-empty text is parsed with the export's `file` settings and returned as the records,
+        and with `file.type: csv` an object value fails the preview with 422
+        `sample_data_invalid`. With no value, or an empty string, the preview of such an export
+        reads the source, unless the doc carries a `mockOutput`. On the unscoped route, an FTP
+        export with no `sampleData` was read from its source for `file.output: metadata`, with
+        `file.output` omitted, and for `type: blob` with `file.output: blobKeys`, as for
+        `records` (live, 2026-12-02, `file.type: csv`).
       x-celigo-ai-guidance:
+        - |-
+          With `file.output: records`, remove both a `mockOutput` and a non-empty `sampleData`
+          from the document before a preview meant to read the source of an FTP export or a
+          file-mode HTTP export: a `mockOutput` in the body is returned ahead of the sample, and
+          either one keeps the source from being read. With `file.output: metadata` or
+          `file.output` omitted, a non-empty text `sampleData` kept the source of an FTP export
+          from being read (live, 2026-12-02, unscoped route, `file.type: csv`); a `mockOutput`
+          was not tried. In any other case of an FTP or file-mode HTTP export, such as a blob
+          export, whether a `sampleData` keeps the source from being read is not documented.
         - |-
           Known issue, until the fix is released: a Data loader doc (`type: simple`)
           parsed from a CSV `sampleData` that also carries a Transformation 2.0

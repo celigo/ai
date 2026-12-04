@@ -67,12 +67,16 @@ FlowBase:
         weekly, or any cron pattern — Celigo assigns the exact start minute within it
         (kept as written or moved, as below), and scheduled runs start at the stored
         minute, as soon as possible after it when the platform is busy. Today a
-        minute field of 0, 15, 30 or 45, a list made only of those minutes, a range that
-        starts at minute 0, or a `*/N` step with N above 5 is stored 5 minutes later —
-        `? 0 6 ? * *` as `? 5 6 ? * *`, `? 0,15,30,45 * ? * *` as `? 5,20,35,50 * ? * *`,
-        `? 0-10 * ? * *` as `? 5-15 * ? * *`, and `? */15 * ? * *` as
-        `? 5-59/15 * ? * *` — while other minute fields (`? */5 * * * *`) are kept as sent
-        and the other fields never change (live-verified 2026-10-22). The assigned minute
+        minute field of 0, 15, 30 or 45, or a list made only of those minutes, is stored
+        5 minutes later — `? 0 6 ? * *` as `? 5 6 ? * *`, `? 0,15,30,45 * ? * *` as
+        `? 5,20,35,50 * ? * *`; a minute range that starts before minute 5 is moved to
+        start at minute 5, and its end moves by the same number of minutes, up to
+        minute 59 — `? 0-10 * ? * *` as `? 5-15 * ? * *`, `? 1-20 * ? * *` as
+        `? 5-24 * ? * *`, `? 4-10 * ? * *` as `? 5-11 * ? * *`, `? 0-59 * ? * *` as
+        `? 5-59 * ? * *`; and a `*/N` step with N above 5 is stored as `5-59/N` —
+        `? */15 * ? * *` as `? 5-59/15 * ? * *` — while other minute fields
+        (`? */5 * * * *`) are kept as sent and the other fields never change
+        (live-verified 2026-12-02). The assigned minute
         is the platform's current policy, not a contract — Celigo may assign different
         minutes as it rebalances start times — so the stored `schedule`, what POST, PUT
         and PATCH return and later reads show, is the only source of the minute a flow
@@ -127,7 +131,11 @@ FlowBase:
           `POST /v1/flows/{_id}/run`, which queues an on-demand run (409
           `job_already_queued` while an instance is already queued or running). Do
           not assemble a minute list or another expression shape to force a
-          particular minute.
+          particular minute, and say that a cron expression of the user's own is
+          stored under the same rule: `? 0 23 ? * *` is kept as `? 5 23 ? * *`, and
+          a step in the minute field does not bring the hour back —
+          `? */5 23 * * *` is stored as sent and was observed to start a run at
+          23:00, 23:05, 23:10 and 23:15, not once at 23:00.
         - |-
           Wildcard/step/range forms (`? */5 * * * *`, `? 10-59/30 * * * *`) are
           valid and the scheduler runs them — never claim an existing schedule's

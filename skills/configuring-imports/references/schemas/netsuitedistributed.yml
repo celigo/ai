@@ -1153,11 +1153,42 @@ NetsuiteDistributed:
                           type: object
                           description: |
                             Nested `{fields, lists}` mapping for the
-                            subrecord.  Identical shape to the
-                            top-level `netsuite_da.mapping`.
-                            Subrecords often have empty `fields` and
-                            only a sublist (e.g. `inventorydetail` →
+                            subrecord, in the shape of the top-level
+                            `netsuite_da.mapping`.  Each row's
+                            `extract` is a path inside the element
+                            `jsonPath` selects for the sublist line
+                            the subrecord sits on: with `jsonPath`
+                            naming the line array, that line's element
+                            — not the source record; with `$`, the
+                            source record itself.  Subrecords often
+                            have empty `fields` and only a sublist
+                            (e.g. `inventorydetail` →
                             `inventoryassignment`).
+                          x-celigo-ai-guidance:
+                            - |-
+                              Write each nested row's `extract` as a path inside one line's element: a field of
+                              the element (`binId`, `quantity`) or an array under it (`picks[*].binId`). In the
+                              mapping preview of an invoice whose lines sat under `lines` (`jsonPath: lines`),
+                              rows written that way rendered an Inventory Detail on every line with that line's
+                              own values — one assignment from the element's fields, or one per entry of the
+                              array under it.
+                            - |-
+                              In the same preview, nested rows written from the source record root
+                              (`lines[*].binId`, `lines[*].quantity`) rendered no subrecord on any line and raised
+                              no mapping error under `jsonPath: lines`. Under `jsonPath: $` they rendered every
+                              line's assignments on the first line and none on the others, and rows written
+                              inside the line (`binId`, `quantity`) rendered no subrecord.
+                            - |-
+                              Under `jsonPath: lines`, a field of the source record outside the line (an
+                              order-level location or bin) is not readable from a nested row: in the same preview
+                              such an `extract`, bare or inside `{{ }}`, rendered an empty value beside the
+                              line's own quantity. A value every line needs has to be on each line's element
+                              before the mapping runs.
+                            - |-
+                              A preview that shows no subrecord is not by itself a wrong path: in the same
+                              preview, correctly written rows rendered no subrecord on a line whose element
+                              carried none of the values they name, and rendered the subrecord with an empty
+                              value where the element carried some of them.
                         lookups:
                           type: array
                           description: |
@@ -1284,10 +1315,12 @@ NetsuiteDistributed:
             Sublist (line-item) mappings. Each entry maps source data to a NetSuite sublist.
 
             Each mapped line updates the one existing line whose key fields hold the same values: its
-            `isKey` fields, or, with none, the sublist's default key. The existing lines are the stored
-            record's on an update, and on a transform (`Created From`: the body field
-            `celigo_nlobjTransformId` holds the source transaction's internal id) the lines the transform
-            fills in. Default keys:
+            `isKey` fields; with none, the `line` value the mapped line carries; with neither, the
+            sublist's default key. A mapped line none of these placed is matched by its `linenum`, a
+            position. The existing lines are the stored record's on an update, and on a transform
+            (`Created From`: the body field `celigo_nlobjTransformId` holds the source transaction's
+            internal id) the lines the transform fills in: an item fulfillment created from a partially
+            fulfilled sales order held only the order's unfulfilled line. Default keys:
 
             - the item (`item`, else `itemkey` or `itemname`) on item fulfillments, item receipts,
               invoices, cash sales, cash refunds, return authorizations, bin worksheets, inbound shipment
@@ -1297,11 +1330,17 @@ NetsuiteDistributed:
             - `docnumber` on a deposit's `payment` sublist;
             - `vendor` and `language` on an item record's `itemvendor` and `translations` sublists.
 
-            A sublist with neither, such as a sales order's or purchase order's `item`, matches nothing, so
-            an update adds every mapped line after the existing ones. Two matching lines fail the record
-            with `MULTIPLE_LINES_WITH_SAME_KEYS` ("Multiple lines found with keys item=<value> ..."). A
-            line that matches none is added as a new line, which an item fulfillment's `item` sublist
-            refuses with `SSS_INVALID_SUBLIST_OPERATION`: its lines are its order's.
+            Mapped with no key, no `line` and no `linenum`, a sublist that has no default key, such as a
+            sales order's or purchase order's `item`, matches nothing, so an update adds every mapped line
+            after the existing ones. Two matching lines fail the record with `MULTIPLE_LINES_WITH_SAME_KEYS`
+            ("Multiple lines found with keys item=<value> ..."). A line that matches none is added as a
+            new line, which an item fulfillment's `item` sublist refuses with
+            `SSS_INVALID_SUBLIST_OPERATION`: its lines are its order's. A fulfillment request refused an
+            added line with the same error.
+
+            On an item fulfillment being created from an order, each line's `line` held the order line's
+            id, the same value as its `orderline`; on a saved item fulfillment `line` held the
+            fulfillment's own line id and `orderline` the order line's.
 
             On a fulfillment created from an order, a kit's lot-managed components are lines of their own
             under the kit's line, each with its own `line` and `orderline` (the component's own order
@@ -1313,21 +1352,40 @@ NetsuiteDistributed:
               `celigo_replaceAllLines_<sublist id>` (for example `celigo_replaceAllLines_item`) to `true`:
               the existing lines no mapped line matched are removed, then the mapped lines are written. Where
               lines can't be removed it clears them instead: `itemreceive` false on an item fulfillment or
-              item receipt, `apply` false on an `apply` sublist. On a sublist with no `isKey` field and no
-              default key every existing line is unmatched, so all are replaced; with a default key, the lines
-              it matches stay.
+              item receipt, `apply` false on an `apply` sublist. On a sublist with no `isKey` field, no mapped
+              `line` or `linenum` and no default key every existing line is unmatched, so all are replaced;
+              the lines a key, a mapped `line` or `linenum`, or a default key matches stay.
             - |-
               Key an update on a value each line holds once: a line id the record's create wrote to a line
               field, or, on a fulfillment, the order line's id mapped to `orderline`. Keying on the item fails
               with `MULTIPLE_LINES_WITH_SAME_KEYS` when an order holds the same item on two lines, and records
               that already hold repeated lines fail the same way once a key is set.
             - |-
-              A key field is read from the existing lines, never written, so a read-only field keys as well
-              as a writable one. The mapper's "Items : Line ID" is `line` (the fulfillment's own line number;
-              on a fresh full transform it held the same ids as `orderline`) and "Items : Line Number" is `linenum`;
+              A key is matched against the values the existing lines hold, so a read-only field keys as
+              well as a writable one. The mapper's "Items : Line ID" is `line` and "Items : Line Number" is
+              `linenum` (zero-based on `restletVersion: suiteapp2.0`: `0` matched the first line);
               `orderline` and `kitmemberof` are not in its picker — type `item[*].orderline` /
               `item[*].kitmemberof` as the destination (the metadata id form of a sublist field; the
               document stores `orderline` / `kitmemberof` under `lists[]` with `generate: item`).
+            - |-
+              While an item fulfillment is being created from an order, `line` and `orderline` both held
+              the order line's id, in standard and dynamic record mode: the id reached its line mapped to
+              `line`, with or without `isKey`, and mapped to `orderline` marked `isKey`. On a saved item
+              fulfillment `line` is the fulfillment's own line id — it read 0, 3 and 6 where `orderline`
+              read 2, 5 and 6 — so key the order line's id on `orderline` there. A fulfillment request was
+              not run.
+            - |-
+              A mapped row reaches only a line the transform filled in. An item fulfillment held one of a
+              pending order's six item lines and only the unfulfilled line of a partially fulfilled order,
+              and a row for any other line — the order line already fulfilled, a value no line held —
+              matched nothing and failed `SSS_INVALID_SUBLIST_OPERATION`, as an `orderline` key and as a
+              `line` value alike. When an import saves most records and fails some this way, read the failing
+              order's line before changing the key.
+            - |-
+              A transform with no line to fill fails before any mapped line is read: an item fulfillment
+              from an order whose open lines were already picked and packed failed `VALID_LINE_ITEM_REQD`
+              (`You must have at least one valid line item for this transaction`), and its stored trace
+              held the transform call alone.
             - |-
               Kit components on a fulfillment: the item is the only default key that reaches a component
               line, so a component two kit lines share fails with `MULTIPLE_LINES_WITH_SAME_KEYS`. Keying the
