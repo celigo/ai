@@ -162,10 +162,10 @@ See the [MCP README](mcp/README.md) for the frontmatter schema and how the Celig
 
 ## Celigo CLI
 
-The skills reference the [Celigo CLI](https://www.npmjs.com/package/celigo-cli) for examples. Install it with:
+The skills reference the [Celigo CLI](https://www.npmjs.com/package/@celigo/celigo-cli) for examples. Install it with:
 
 ```bash
-npm install -g celigo-cli
+npm install -g @celigo/celigo-cli
 ```
 
 API and UI alternatives are noted where applicable.
