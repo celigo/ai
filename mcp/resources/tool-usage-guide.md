@@ -126,5 +126,5 @@ When a user asks for a vague concept, route to one of the concrete tools:
 - **"Connector schema"** — use `get_schema` with `target='connector'` (HTTP connector id/name) or the same target with a connection `_id` for native application metadata (NetSuite, Salesforce, databases, etc.). Use `target='connector_openapi'` for the OpenAPI fragment.
 - **"Debug log" / "execution log"** — use `list_execution_logs` for the per-job run diagnostics bundle (flow `_id` + `_jobId`; requires debug logging armed on the flow). There is no separate connection traffic-capture tool in the current catalog.
 - **"Dashboard stats" / "current jobs"** — use `list_current_jobs` for what is queued or running now, and `list_flow_runs` with a scope filter (`_flowId` or `_integrationId`) and optional `status` for finished runs. There are no dashboard aggregate tools in the current catalog.
-- **"OpenAPI spec"** — read the `celigo://resources/api-reference` resource (this MCP server) or the canonical spec at https://github.com/celigo/integrator-api-specs.
+- **"OpenAPI spec"** — read the `celigo://resources/api-reference` resource (this MCP server) or the canonical specs, published on npm as `@celigo/api-specs` (https://developer.celigo.com/api/using-the-api/openapi-specs).
 - **"Templates"** — use `list_marketplace` (and `install_template` to install). There is no `list_templates` tool.
