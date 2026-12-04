@@ -271,7 +271,7 @@ Before diagnosing, pick the lens that matches the question -- all execution stat
 
 Quick test: now --> running; recently / over time --> completed.
 
-Completed-run totals cover only their time window -- the last 24 hours unless you ask for another. A flow missing from them had no runs in that window (it still exists), a total never describes more time than its window, and an open-error count is what's open now, whatever the window. Judge "slow" against the flow's own runtime history (its average and p5/p95 per period) and say since when it changed ("slower since Tuesday"), not against a fixed number.
+Completed-run totals cover only their time window -- the last 24 hours unless an API request passes another in `time_gt` (`celigo jobs run-stats` takes none, and no MCP tool returns these totals). A flow missing from them had no runs in that window (it still exists), a total never describes more time than its window, and an open-error count is what's open now, whatever the window. Judge "slow" against the flow's own runtime history (its average and p5/p95 per period) and say since when it changed ("slower since Tuesday"), not against a fixed number.
 
 ### Reading the Execution Metrics
 
