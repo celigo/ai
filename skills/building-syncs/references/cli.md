@@ -20,7 +20,7 @@ How the sync writes behave:
 - **`celigo syncs update <syncId> --file sync.json`** PUTs the body you give it, so everything you leave out is cleared -- including `disabled`, which enables a complete sync (SKILL.md, Gotcha 1). Start from `celigo syncs get <syncId>`. It drops `_id`, `_userId` and `_integrationId` from the body without a word: an update carrying another integration's id exits 0 and leaves the sync where it was.
 - **`celigo datasets upsert --sync <syncId> --file datasets.json`** sends one batch and prints `Datasets upserted on sync <syncId>.` -- the API returns no body, so read the datasets back.
 
-The CLI prints the platform's message without its error code -- `(422): Validation error: An integration is suppose to have either flows or syncs but not both.` is `integration_not_for_sync`; SKILL.md's Common Errors pairs each message with its code. A request with no answer after 30 seconds is retried up to three more times, and the CLI warns that a write that timed out may still have landed: read the sync back before trying again.
+From CLI 2026.12.1, when the platform's answer carries an error code, the CLI prints it after the message as `<message> (code: <code>)` on stderr and in the JSON error document's `error` text, unless the message already names that code. Older CLIs print the message alone -- `(422): Validation error: An integration is suppose to have either flows or syncs but not both.` is `integration_not_for_sync`; SKILL.md's Common Errors pairs each message with its code. A request with no answer after 30 seconds is retried up to three more times (the global `--no-retry` sends each request once, with no resend after a 5xx, a 429 or a timeout), and the CLI warns that a write that timed out may still have landed: read the sync back before trying again.
 
 ## 1. Confirm it's a sync, and read the license
 
@@ -143,7 +143,7 @@ celigo syncs set <syncId> disabled=false
 celigo syncs run <syncId>                           # {syncId, flowExecutionGroupId}
 ```
 
-In CLI 2026.10.1, `syncs run` sends no body: it's always a normal run of every enabled dataset. A resync or a run scoped to some datasets needs the REST API -- `POST /v1/syncs/<syncId>/run` with `{"runType": "resync"}`, or `{"runType": "resync", "datasetIds": ["<datasetId>", ...]}` -- or the Celigo UI. Later CLI releases add `--resync` and `--datasets` to `syncs run`; check `celigo syncs run --help`.
+With no option, `syncs run` is a normal run of every enabled dataset. `--resync` extracts each `delta` dataset again from the sync's `historicDateTime`, and `--datasets <datasetId>,<datasetId>` runs only those datasets, each of which must be enabled -- always accepted on a resync, and on a normal run only where the account has partial normal sync. CLI releases before 2026.10.2 have neither option: there, a resync or a scoped run needs the REST API -- `POST /v1/syncs/<syncId>/run` with `{"runType": "resync"}`, or `{"runType": "resync", "datasetIds": ["<datasetId>", ...]}` -- or the Celigo UI.
 
 ## 10. Watch the first run
 
@@ -181,9 +181,11 @@ celigo syncs destinations
 
 ```bash
 celigo syncs run <syncId>
+celigo syncs run <syncId> --resync
+celigo syncs run <syncId> --datasets <datasetId>,<datasetId>
 ```
 
-A normal run only (step 9); the resync and the scoped run are REST or UI calls in CLI 2026.10.1. The sync must be enabled, and a second run while one is queued or running is refused with 409.
+A normal run by default; `--resync` makes it a resync, and `--datasets` scopes either one to some datasets (step 9). The sync must be enabled, and a second run while one is queued or running is refused with 409.
 
 ### Monitor runs
 

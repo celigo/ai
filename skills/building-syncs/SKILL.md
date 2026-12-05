@@ -103,7 +103,7 @@ A sync created through the API starts at `dataset.added: "ignore"` with an empty
 
 ### Runs, jobs, errors, and events
 
-A run is queued and returns at once with `syncId` and `flowExecutionGroupId` (the run's correlation key). One run at a time per sync. A normal run is incremental over every enabled dataset; a **resync** drops the delta checkpoint and reloads everything; either can be scoped to some datasets (`datasetIds`), though a scoped normal run is refused unless the account has partial normal sync.
+A run is queued and returns at once with `syncId` and `flowExecutionGroupId` (the run's correlation key). One run at a time per sync. A normal run covers every enabled dataset: a `delta` dataset extracts the records changed since its last run that completed with no errors (from the sync's `historicDateTime` until it has one). A **resync** extracts each `delta` dataset again from `historicDateTime`, and a dataset that extracts `all` reads every record on either run. Either can be scoped to some datasets (`datasetIds`), though a scoped normal run is refused unless the account has partial normal sync.
 
 - **Sync jobs** -- one parent job per run (`queued`, `running`, `canceling`, then `completed`, `failed` or `canceled`) with `numExtractedRecords`, `numLoadedRecords`, `numErrors`, `runType`, and a per-table family of child jobs. Job records are kept about 30 days (`purgeAt`).
 - **Run errors** -- read-only diagnostics per run: `stage`, `scope`, `source`, `code`, `message`, and the table (`_datasetId`, `tableName`, `_childSyncJobId`). They can't be retried or resolved: fix the cause and run again. A run checks its connections before it extracts, so an unreachable warehouse fails it at stage `init` with `di_ping_failure`.
