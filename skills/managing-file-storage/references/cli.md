@@ -12,7 +12,7 @@ The profile's mode gates storage writes:
 
 A command the mode refuses names the mode it needs. Tell the user what was blocked; never change the mode to get past it ([getting-started > Working on a Live Account](../../getting-started/SKILL.md#working-on-a-live-account)).
 
-The CLI prints the API's message without its error code: `(403): Forbidden: System items cannot be modified or deleted` is `STORAGE_SYSTEM_ITEM_PROTECTED`, `(409): An item named "..." already exists in this folder` is `STORAGE_ITEM_ALREADY_EXISTS`, and `(404): Not found: Parent folder not found` is `STORAGE_PARENT_NOT_FOUND`. An upload's per-file refusal prints the code.
+From CLI 2026.12.1, when the platform's answer carries an error code, the CLI prints it after the message as `<message> (code: <code>)` on stderr and in the JSON error document's `error` text, unless the message already names that code. Older CLIs print the message alone. The storage messages and their codes: `(403): Forbidden: System items cannot be modified or deleted` is `STORAGE_SYSTEM_ITEM_PROTECTED`, `(409): An item named "..." already exists in this folder` is `STORAGE_ITEM_ALREADY_EXISTS`, and `(404): Not found: Parent folder not found` is `STORAGE_PARENT_NOT_FOUND`. An upload's per-file refusal prints the code.
 
 ## 1. Find the item and its id
 
