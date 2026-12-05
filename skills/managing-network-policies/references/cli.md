@@ -6,7 +6,7 @@ The commands for each step of How to Manage Network Policies. Step numbers match
 
 - `celigo network-policies set <id> key=value [...]` applies `name`, `description`, `ipAllowList` and `ipDenyList` as one atomic PATCH and keeps every other field. A list value replaces that whole list (`'ipAllowList=["10.0.0.0/8","203.0.113.5"]'`), `description=null` removes the description, and an index path such as `'ipDenyList[1]=null'` drops that one entry and keeps the rest.
 - `celigo network-policies update <id> < policy.json` PUTs exactly the body you pipe in. A list the body leaves out is emptied and a missing `description` is removed -- the command exits 0 without a warning. Prefer `set`.
-- `celigo mcp-servers set <serverId> _networkPolicyId=...` is one PATCH on the server (`_networkPolicyId` is on its PATCH whitelist with `name`, `disabled` and `policies`); nothing else on the server is sent or changed.
+- `celigo mcp-servers set <serverId> _networkPolicyId=...` is one PATCH on the server (`_networkPolicyId` is on its PATCH whitelist; the full list is in `celigo mcp-servers set --help`); nothing else on the server is sent or changed.
 
 ## 1. Check what exists and where it's assigned
 
