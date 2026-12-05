@@ -7,7 +7,7 @@ The commands for each step of the troubleshooting-flows Diagnostic Workflow. Ste
 | Symptom | Run first | Then |
 |---|---|---|
 | Flow totally failed | `celigo jobs list --type flow --flow <flowId> --limit 1` | Check `numPagesGenerated` -- if 0, export failed; check connection and query |
-| Partial errors | `celigo flows error-summary <flowId>` | `celigo flows error-analysis <flowId> <stepId>` to find root cause pattern |
+| Partial errors | `celigo flows error-summary <flowId>` | `celigo flows error-analysis <flowId> <stepId>` to find root cause pattern; for a Tool step's row, `celigo flows error-summary <flowId> --tool-import-id <toolStepId>` first (step 2) |
 | Empty run (0 records) | `celigo jobs list --type flow --flow <flowId> --limit 1` | Check export config (`resourcePath`, delta state, output filter), and `celigo flows audit <flowId>` for an export whose `_connectionId` changed |
 | Some records never arrived, and no errors | `celigo jobs get <jobId>` (each step's `numIgnore`) | `celigo --jq '.logs[] \| select(.status == "ignore")' flows execution-logs <flowId> <jobId>` lists each skipped record and the step (`_expOrImpId`) that skipped it |
 | Stuck / long-running | `celigo jobs current --flow <flowId>` | Check job status; if `retrying`, inspect rate limiting or connection issues |
@@ -33,7 +33,10 @@ celigo jobs current --flow <flowId>                      # Currently running job
 
 ```bash
 celigo flows error-summary <flowId>                  # Per-step error counts
+celigo flows error-summary <flowId> --tool-import-id <toolStepId>   # A Tool step's chain, step by step
 ```
+
+A Tool step's row counts the open errors of its whole tool chain, but each error is listed under the step inside the tool that failed. Pass `--tool-import-id` with the Tool step's id (from CLI 2026.12.1) for the chain's per-step counts -- every export and import of the tool and of the tools it nests -- then read the failing step's errors with `celigo flows errors <flowId> <stepId>` (step 4). Each Tool level of the chain has two more rows, `toolStage` `input` and `output`, for the errors at the tool's two ends. A Tool step nested inside another tool answers no rows: pass the flow's own Tool step.
 
 ## 3. Analyze error patterns
 
@@ -75,7 +78,7 @@ The flow may be enabled or disabled -- an enabled flow's test run answers 200 an
 
 `test-run` returns `{metadata, flowJob, childJobs}` -- metadata lists stage names per bubble. Follow with `test-run-step-results` to get `stages[] = [{name, input, output, errors}]` per bubble. Errors include `retryData` inline. Test runs write no script-log entries, so read a hook's effect here; `celigo scripts debug-logs <scriptId>` only has entries from real runs.
 
-The operations in SKILL.md's "what each way of running something touches" table: a test run is `celigo flows test-run` (or `celigo tools test-run`, `celigo apis test-run`); invoking an export on its own is `celigo exports invoke <exportId>`, which reads live (and consumes the file on a Celigo Storage file export with `file.skipDelete: false`) -- without the id, `celigo exports invoke` previews a piped document, and a document that still carries `mockOutput` (as `celigo exports get` returns it) gets that snapshot back; invoking an import on its own is `celigo imports invoke`, which writes; a real run is `celigo flows run`; retrying is `celigo flows retry-errors`.
+The operations in SKILL.md's "what each way of running something touches" table: a test run is `celigo flows test-run` (or `celigo tools test-run`, `celigo apis test-run`); invoking an export on its own is `celigo exports invoke <exportId>`, which reads live (and consumes the file on a Celigo Storage file export with `file.skipDelete: false`) -- without the id, `celigo exports invoke` previews a piped document, and a document that still carries `mockOutput` (as `celigo exports get` returns it) gets that snapshot back; invoking an import on its own is `celigo imports invoke`, which writes; a real run is `celigo flows run`; retrying is `celigo flows retry-errors`. The preview of a piped document reads no source either when, on an FTP export or an HTTP export in file mode with `file.output` set to `records`, it carries non-empty text in `sampleData`: that text comes back parsed with the document's `file` settings, as a lone `parse` stage. Send neither `mockOutput` nor `sampleData` to preview the records the source returns.
 
 ## 6. Execution logs
 
