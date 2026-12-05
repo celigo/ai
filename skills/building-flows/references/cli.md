@@ -148,7 +148,7 @@ celigo flows set <flowId> key=value [key2=value2 ...]
 celigo flows delete <flowId>
 ```
 
-`flows list` narrows with `--integration <integrationId>` and `--name <substring>`. `flows delete` asks for confirmation unless you pass `-y`. It's refused while another flow lists this one in `_runNextFlowIds` (`flows dependencies` names it), and it leaves the flow's exports and imports: delete those on their own once `exports dependencies` / `imports dependencies` shows nothing else uses them.
+`flows list` narrows with `--integration <integrationId>` and `--name <substring>`, or by state with `--disabled` (only flows with `disabled: true`) or, from CLI 2026.12.1, `--enabled` (only flows that are not disabled; it sends `disabled=false`). The two together are refused before any request, and, like `--disabled`, `--enabled` is refused with `--integration`. `flows delete` asks for confirmation unless you pass `-y`. It's refused while another flow lists this one in `_runNextFlowIds` (`flows dependencies` names it), and it leaves the flow's exports and imports: delete those on their own once `exports dependencies` / `imports dependencies` shows nothing else uses them.
 
 To see a branching flow in execution order, render the graph Flow Builder draws -- offline, from a file (steps shown by id) or, inside a tree pulled with `celigo pull`, as `celigo flows graph <flowId>` (steps named):
 
@@ -210,11 +210,11 @@ celigo flows delete-resolved-errors <flowId> <exportOrImportId> [errorIds] [-y]
 celigo flows error <flowId> <exportOrImportId> <errorId> [--retry-data] [--request-detail]
 celigo flows update-error-data <flowId> <exportOrImportId> <errorId> < data.json
 celigo flows tag-errors <flowId> <exportOrImportId> < tags.json
-celigo flows error-summary <flowId>
+celigo flows error-summary <flowId> [--tool-import-id <toolStepId>]
 celigo flows error-analysis <flowId> <exportOrImportId> [--limit <n>]
 ```
 
-Ids are comma-separated. Leaving them out acts on every open error of the step (every resolved one for `delete-resolved-errors`) after a confirmation that `-y` skips. `retry-errors` takes `retryDataKey`s, not `errorId`s. `error-analysis` groups at most `--limit` errors (default 100) -- raise it for a step with thousands. `tag-errors` reads `{"errors":[{"id":"<errorId>","rdk":"<retryDataKey>"}],"tagIds":["<tagId>"]}`. Retries write to the destination system. To have a user notified about a flow: `celigo notifications subscribe --user <email> --flow <flowId>`. The flow's own error-handling settings are fields -- step 9.
+Ids are comma-separated. Leaving them out acts on every open error of the step (every resolved one for `delete-resolved-errors`) after a confirmation that `-y` skips. `retry-errors` takes `retryDataKey`s, not `errorId`s. `error-analysis` groups at most `--limit` errors (default 100) -- raise it for a step with thousands. A Tool step's row in `error-summary` counts the open errors of its whole tool chain, but the errors are listed under the step inside the tool that failed: from CLI 2026.12.1, pass `--tool-import-id` with the Tool step's id for the chain's per-step counts, then read that step's errors with `celigo flows errors <flowId> <stepId>`. Each Tool level of the chain has two more rows, `toolStage` `input` and `output`, for the errors at the tool's two ends. A Tool step nested inside another tool answers no rows: pass the flow's own Tool step. `tag-errors` reads `{"errors":[{"id":"<errorId>","rdk":"<retryDataKey>"}],"tagIds":["<tagId>"]}`. Retries write to the destination system. To have a user notified about a flow: `celigo notifications subscribe --user <email> --flow <flowId>`. The flow's own error-handling settings are fields -- step 9.
 
 ### Debug
 
