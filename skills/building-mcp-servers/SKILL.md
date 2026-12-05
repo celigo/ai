@@ -291,6 +291,12 @@ A call over a limit isn't run and isn't counted: the client gets HTTP 429 with `
 
 `_networkPolicyId` points the server at a network policy -- an IP allow and deny list -- that every MCP request to it must pass. Use a policy from the server's own environment (otherwise 422 `invalid_ref`). A full update that omits `_networkPolicyId` keeps it; clear it with a patch `remove` (`celigo mcp-servers set <id> _networkPolicyId=null`) or `null` on a full update. Force-deleting the policy clears it from the server without an entry in the server's audit log. Creating policies, how allow and deny lists combine, and avoiding lockout: [managing-network-policies](../managing-network-policies/SKILL.md).
 
+### Listing in the account's MCP registry
+
+The account's MCP registry (MCP Registry v0.1, at `<API host>/mcp/<account alias>/registry`) lists the servers a caller can connect to, each entry with the server's `server.name`, title, description and `remotes[].url`, the URL an AI client connects to. It's read-only and grants nothing: it lists every enabled server for a full-access API token, the account owner and administrators, the selected servers for a custom-scoped token and the granted ones for everyone else, and never a disabled, deleted or sandbox server. `celigo mcp-servers registry` reads it on the profile's `account_alias` (or `--alias`) and names the registry URL on stderr. The registry isn't an MCP server: give an AI client a server's own `remotes[].url`, and a registry-aware client the registry URL.
+
+`celigo mcp-servers set <id> showInPublicRegistry=true` publishes a server. Once the account's registry is public (Make the registry public, in the account's AI settings), the registry lists a published server, while it is enabled, to every caller, a caller with no credential included; each entry's `_meta["io.celigo.registry/entry"].visibility` then reads `public` or `entitled`. On a private registry the value is stored and changes nothing. The server must be enabled before and after the change, or it fails with 422 `invalid_request`, so create a published server with `disabled: false`; disabling it later hides it until it's enabled again. From CLI 2026.12.1, `showInPublicRegistry=true|false` is one atomic patch, so it doesn't wait on the approval of a changed upstream definition, which only a full update carries; older CLIs send the whole server back.
+
 ## CLI Commands
 
 ```bash
@@ -313,6 +319,10 @@ celigo mcp-servers audit <id>
 celigo mcp-servers dependencies <id>
 celigo mcp-servers download <id> [-o <file.zip>]
 celigo mcp-servers install-template <templateId>
+
+# MCP registry: what callers are shown, and publishing a server
+celigo mcp-servers registry [--alias <alias>]
+celigo mcp-servers set <id> showInPublicRegistry=true
 
 # External sign-in that servers share
 celigo mcp-oauth-providers list
