@@ -180,7 +180,7 @@ celigo connections disable-debug <id>
 celigo connections delete-debug-logs <id>                     # clear the captured logs
 ```
 
-`enable-debug` PATCHes `debugDate` to now plus `--duration`, and `disable-debug` removes it. `debug-logs --resource <exportOrImportId>` narrows the shared log stream to one export's or import's traffic.
+`enable-debug` PATCHes `debugDate` to now plus `--duration`, and `disable-debug` removes it. `debug-logs --resource <exportOrImportId>` narrows the shared log stream to one export's or import's traffic. `debug-logs` prints the captured requests' credentials (credential headers, a URL's userinfo and credential query parameters) as `********`. In an AS2 connection's entries, a credential property printed as a single-line string and the userinfo and credential query parameters of a `uri` or `url` string print as `********`, while a credential printed as a list, an object or a number, and each line after the first of a string printed over several lines, still print in clear, so read an AS2 entry before you share it.
 
 ## iClients
 
