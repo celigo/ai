@@ -406,12 +406,13 @@ celigo exports update <id> < export.json
 celigo exports set <id> key=value [key2=value2 ...]
 celigo exports delete <id>
 
-# Invoke: with <id>, run the saved export against the live source (no job, nothing saved);
+# Invoke: with <id>, run the saved export against the live source (no job, no export saved);
 # with a piped document, preview it stage by stage -- parse, transform, output filter, preSavePage --
 # returning only the first record unless the document sets test.limit
 celigo exports invoke [id] [--all]
 # Run the saved export (or a piped document) through another connection: records only, {data, dataURIs}
 celigo exports invoke [id] --connection <connectionId>
+# A saved or --connection run can move the lastModified of the connection it runs through (a preview does not)
 
 # Clone and connection management
 echo '{"connectionMap":{"oldConnId":"newConnId"}}' | celigo exports clone <id>
