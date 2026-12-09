@@ -42,7 +42,7 @@ The supported warehouses come from the destinations list (`snowflake`, `bigquery
 
 A sync lives in an integration created with `syncs: true`. The flag is fixed at creation -- an update ignores it in both directions -- so an existing flow integration can never hold syncs, and creating a sync in one is refused ("An integration is suppose to have either flows or syncs but not both."). The rule is only checked on the sync side: a flow created in a sync integration is accepted, so keep flows out of it yourself.
 
-- **`_integrationId` is permanent.** It's required on create, can't be sent on an update, and a sync can't be moved to another integration.
+- **`_integrationId` is permanent.** It's required on create, can't be sent on an update, and a sync can't be moved to another integration. A PUT whose body carries `_id` or `_userId` is refused too (`id_and_userId_in_request`); drop all three from a read-back when calling the REST API directly (the CLI's `syncs update` drops them from a read-back).
 - **Its connections are registered.** Creating a sync, or saving its destination, adds its connections to the integration's `_registeredConnectionIds` and sets `microServices.workerGroup: "DIWorker"` on each connection (a `system` change in the connection's audit log). Deleting the syncs that use a connection clears its worker group.
 - **One warehouse type per integration.** All syncs in an integration load into the same destination application ("The destination type for all the syncs under an integration must be same."). A second warehouse type needs its own integration.
 - **Syncs block the integration's delete.** An integration that still holds a sync can't be deleted ("sync `<syncId>` must be deleted before you can delete integration `<integrationId>`").
@@ -73,7 +73,7 @@ One dataset per table or object the sync replicates. All dataset writes go throu
 
 - **An item with `externalId` creates; an item with `_id` updates.** Both or neither fails the batch. It isn't an upsert: creating an `externalId` the sync already has is refused ("... datasets requested to create are already present"), and so is updating an `_id` from another sync.
 - **One bad item fails the whole batch**, including the valid items in it. Datasets the batch doesn't name are left as they are. The response has no body -- read the datasets back.
-- **An update replaces `name`, `tableName` and `exportProperties` with what the item carries**, so an item that leaves one out clears it; an omitted `ingestionMode` or `dataElements` keeps its saved value. A partial `{_id, enable: false}` therefore wipes the dataset's table name. Send every item whole: read the dataset, drop `externalId` and the read-only fields (`_userId`, `_syncId`, `enableAllDataElements`, `userActionRequired`, `mismatchSyncConnection`), change what you need, send it back.
+- **An update clears the `name`, `exportProperties` and `driftPolicy` it leaves out**, while an omitted `enable`, `ingestionMode`, `tableName`, `isExport` or `dataElements` keeps its stored value. A partial `{_id, enable: false}` therefore clears the dataset's name, export properties and drift policy. Send every item whole: read the dataset, drop `externalId` and the read-only fields (`_userId`, `_syncId`, `enableAllDataElements`, `userActionRequired`, `mismatchSyncConnection`), change what you need, send it back.
 - **Nothing is checked against the source at save.** An `externalId` or a column name that isn't in the catalog saves without complaint. Take every `externalId` from the catalog and every column name from the column read.
 - **The API saves only what you send.** Selecting a few tables doesn't create disabled datasets for the rest of the catalog.
 - **There is no dataset delete.** Set `enable: false`; the dataset stays configured and is skipped by runs.
@@ -214,7 +214,7 @@ The operations on a sync beyond building it. Each reference lists its calls unde
 - [ ] `license.di.enabled` is true, and enabling won't exceed the environment's enabled-sync limit
 - [ ] The integration was created with `syncs: true`, and its syncs share this sync's warehouse type
 - [ ] Every `externalId` came from the catalog and every column name from the column read
-- [ ] Each update item is the whole dataset (`name`, `tableName`, `exportProperties`, `ingestionMode`, `dataElements`), without `externalId`
+- [ ] Each update item is the whole dataset (`name`, `tableName`, `exportProperties`, `driftPolicy`, `ingestionMode`, `dataElements`), without `externalId`
 - [ ] Every `merge` dataset has an enabled, unmasked primary-key column; table names are unique per sync, ignoring case
 - [ ] Personal-data columns are masked before the first run
 - [ ] The destination's connection, database and schema were confirmed with the user and are sent together; the database exists; no other sync uses the database and schema
@@ -225,8 +225,8 @@ The operations on a sync beyond building it. Each reference lists its calls unde
 ## Gotchas
 
 1. **A full update can enable the sync.** The PUT replaces the document, and a complete sync whose update leaves `disabled` out comes back `disabled: false`, and an enabled sync runs on its schedule. Send `disabled` on every full update.
-2. **The PUT clears what it omits.** `schedule`, `timezone`, the destination and the element drift settings go when left out; `description` and `historicDateTime` stay. `dataset.added` keeps its value when omitted, so switching back from `automate` needs an explicit `ignore`. Read, modify, write the whole document.
-3. **A partial dataset update wipes fields.** An update item replaces `name`, `tableName` and `exportProperties`; `{_id, enable: false}` leaves the dataset with no table name -- even an export-backed one, whose create requires it.
+2. **The PUT clears what it omits.** `schedule`, `timezone`, the destination and the element drift settings go when left out; `description` and `historicDateTime` stay. `dataset.added` keeps its value when omitted, so switching back from `automate` needs an explicit `ignore`. Read, modify, write the whole document (dropping `_id`, `_userId` and `_integrationId` on a direct REST PUT).
+3. **A partial dataset update wipes fields.** An update item clears the `name`, `exportProperties` and `driftPolicy` it leaves out (`tableName`, `enable`, `ingestionMode`, `isExport` and `dataElements` keep their stored values), so `{_id, enable: false}` leaves the dataset with no name.
 4. **The datasets PUT isn't an upsert, and it's all or nothing.** Re-creating an existing `externalId` fails the batch, and one bad item rejects the valid ones with it.
 5. **Selections aren't verified at save.** Made-up table and column names save fine; only the catalog and the column read are ground truth.
 6. **A typo in the schema creates a schema.** Saving the destination creates a missing schema in the warehouse instead of failing. The database, by contrast, must exist.
