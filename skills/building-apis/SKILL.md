@@ -170,7 +170,7 @@ Choose the HTTP method (`GET`, `POST`, `PUT`, `PATCH` or `DELETE`; GET and POST 
 
 - Path parameters use colon notation: `/customers/:id`
 - Declare the query parameters, path parameters and headers the API reads (`queryParams`, `pathParams`, `headers`; header keys in lowercase): only declared ones reach the request `transform`. Add the body schema too (every object node in a `bodySchema` needs properties; Gotcha 11)
-- Save a `mockRequest` as a sample request, but send the test request explicitly when you test (step 10)
+- Save a `mockRequest` as a sample request: a test run without `--file` replays it (step 10)
 - Optionally add a request `transform` (expression-based or script-based) to reshape incoming data before processing
 
 ### 6. Build the processing pipeline
@@ -262,7 +262,7 @@ The lookup's first record lands on the record as `item`, the custom 404 comes fi
 
 ### 10. Test the API
 
-Send the test request explicitly as `{"mockRequest": {"body": {...}}}`, in a file passed to `celigo apis test-run <id> --file <path>`. To test with the sample saved on the API, read the API first and send its `builder.request.mockRequest` as that `mockRequest`: a run without one starts from an empty record, and the saved one isn't replayed. The body must be a JSON object: an array is refused with 400 "Mock request body should be a plain object." Only the body becomes the record. A test request's `pathParams`, `queryParams` and `headers` reach the request `transform` the way a real call's do: the keys the request declares, and no others. The run's `metadata` names the response it selected: `success`, `fail` or a custom response's `id` is one of its keys.
+Send the test request as `{"mockRequest": {"body": {...}}}`, in a file passed to `celigo apis test-run <id> --file <path>`. Without `--file` the run replays the API's saved `builder.request.mockRequest`, or starts from an empty record when it has none. The body must be a JSON object: an array is refused with 400 "Mock request body should be a plain object." Only the body becomes the record. A test request's `pathParams`, `queryParams` and `headers` reach the request `transform` the way a real call's do: the keys the request declares, and no others. The run's `metadata` names the response it selected: `success`, `fail` or a custom response's `id` is one of its keys. A selected response whose postMap or preMap hook threw, whose preMap returned errors, or whose mapping or header could not render holds its errors only in its results' `stages[].errors`, and the run doesn't count them: read them with `celigo apis test-run-step-results <id> <runId> <stepId>`, with the run's `flowJob._id` as `<runId>` and the response's `id` as `<stepId>`.
 
 A lookup export without a saved `mockOutput` calls its live system in a test run, and the run then saves that response on the export as its `mockOutput`. Every later test run that uses the export -- from any API or Tool, whatever the request -- answers the lookup from that saved `mockOutput` instead of calling the system; real calls aren't affected. So when test runs keep returning the same lookup result for different requests, read the export's `mockOutput`, and remove it to test against live data again. Imports never send in a test run: each returns its saved `mockResponse` or a placeholder ([configuring-imports > Testing an Import Without Writing](../configuring-imports/SKILL.md#testing-an-import-without-writing)). So a passing run proves the request shaping and routing but not the writes, and it never shows up in request history. Only a real call to the endpoint does.
 
@@ -369,7 +369,7 @@ celigo apis delete <id>
 
 # Clone (builder-mode only): check the route first, and name the target integration
 celigo apis clone <id> --api-version <version> --dry-run
-celigo apis clone <id> --api-version <version> --integration <integrationId> [--name <name>] [--description <desc>] [--environment <envId>]
+celigo apis clone <id> --api-version <version> --integration <integrationId> [--api-group <apiGroupingId>] [--name <name>] [--description <desc>] [--environment <envId>]   # --api-group needs --integration
 
 # Pipeline management
 celigo apis add-processor <id> <exportOrImportId> [--router <routerId>] [--branch <branchName>]
@@ -391,7 +391,7 @@ celigo apis log-detail <id> <key>
 
 # Test run (the --file body is {"mockRequest": {...}})
 celigo apis test-run <id> --file <path>
-celigo apis test-run-step-results <id> <runId> <exportOrImportId>
+celigo apis test-run-step-results <id> <runId> <stepId>
 celigo apis test-run-step-logs <id> <runId> <exportOrImportId>
 celigo --jq '.mockOutput' exports get <exportId>   # the saved response test runs answer this lookup from
 celigo exports set <exportId> mockOutput=null      # clear it so the next test run calls the system
@@ -438,7 +438,7 @@ Before creating or updating an API, verify:
 1. **PUT erases omitted fields.** Always GET first, modify, then PUT. The `set` command handles this automatically. That includes `_integrationId`: an update without it moves the API to account level and clears its `_apiGroupingId`. PATCH reaches only `name`, `description`, `disabled`, `timeoutPeriod`, `pagination.enabled`, `logging` and `traceKeyTemplate` (any other path is refused with 422), so a change inside `builder` -- reordering responses, editing a router -- is always a full update, and so is moving an API into a group: `_apiGroupingId` must be one of its integration's `apiGroupings` (422 `apigrouping_not_belong`), or regroup several APIs with `celigo apis set-group`.
 2. **APIs only support `first_matching_branch` routing.** Unlike flows which also support `all_matching_branches`, API routers always stop at the first matching branch.
 3. **Omitting `inputFilter` type wrappers silently fails.** Use `["boolean", ["context", "success"]]`, not bare `["context", "success"]` -- the filter will never match without the wrapper.
-4. **A clone needs a free route and copies the API's steps.** Only builder-mode APIs clone (others answer 400 `clone_not_supported`). The clone keeps the source's method and `relativeURI`, so give it an unused `--api-version` and check with `--dry-run` first (`canClone: false` means the route is taken). The dry run creates nothing, so it runs in read mode; the clone itself needs full mode. It copies the exports, imports and scripts its steps use -- the copied lookups keep their saved `mockOutput` -- and it's created outside any integration unless you pass `--integration`.
+4. **A clone needs a free route and copies the API's steps.** Only builder-mode APIs clone (others answer 400 `clone_not_supported`). The clone keeps the source's method and `relativeURI`, so give it an unused `--api-version` and check with `--dry-run` first (`canClone: false` means the route is taken). The dry run creates nothing, so it runs in read mode; the clone itself needs full mode. It copies the resources its steps use (such as exports, imports, scripts, and a Tool a step calls) -- the copied lookups keep their saved `mockOutput`. Without `--integration` the clone of an API with no step, an HTTP import or lookup step, or a request transform script is standalone, even when the source API belongs to an integration; an API with a step that calls a Tool is refused (400) and needs `--integration`.
 5. **Missing a success or fail response causes undefined behavior.** The response router won't know where to route.
 6. **`version` becomes part of the URL path.** Callers reach the API at `https://api.integrator.io/apis/{version}{relativeURI}` (`api.eu.`, `api.au.` or `api.ca.integrator.io` for accounts in those regions); without `/apis` the request goes to the platform's own API and answers `resource_not_found`. Changing the version changes the URL that callers must use.
 7. **Page-processor `responseMapping` and response `mappings` are different layers.** `responseMapping` enriches the record with fields from a page processor's response; a response's `mappings` shape the HTTP body from that record. A field the lookup returned won't reach the body unless a `responseMapping` first carries it onto the record.
