@@ -118,7 +118,7 @@ Both go through GET + PUT and replace the whole list -- include the ids already 
 celigo flows create < flow.json                                          # the body carries "disabled": true
 celigo flows get <flowId>                                                # verify the structure
 celigo flows test-run <flowId> --export <exportId>                       # one page from that generator; the flow may be enabled or disabled
-celigo flows test-run-step-results <flowId> <runId> <exportOrImportId>  # per-stage input, output, and errors
+celigo flows test-run-step-results <flowId> <runId> <stepId>            # per-stage input, output, and errors
 celigo flows set <flowId> disabled=false                                 # enable: one PATCH
 ```
 
@@ -166,13 +166,13 @@ celigo flows run-stats <flowId>            # run times over the last 30 days, wi
 echo '{"type":"long-runtime","_flowId":"<flowId>","longRuntime":{"thresholdMinutes":30},"_recipientEmails":["<email>"]}' | celigo alerts create
 ```
 
-The delta-window flags are `--start-time` and `--end-time` -- `flows run` has no `--start-date` or `--end-date`. They set this run's `lastExportDateTime` and `currentExportDateTime`. `--export-ids` is a comma-separated list of the page generators to run; a listener among them (webhook, NetSuite or Salesforce real-time, CDC or topic) is refused with 422 `The realtime export <id> of type <type> cannot be queued`, since listeners run only on their own events, and a run without the flag starts every page generator that isn't a listener. The flow must be enabled. Jobs keep running for a few seconds after `cancel-jobs` returns. `run-stats` suggests a threshold (the p99 run time, rounded up, at least 5 minutes) once a flow has three completed runs. An alert recipient who isn't a user of the account yet is invited, and the API answers 403 when the account doesn't have proactive alerts.
+The delta-window flags are `--start-time` and `--end-time` -- `flows run` has no `--start-date` or `--end-date`. They set this run's `lastExportDateTime` and `currentExportDateTime`. Each takes a full calendar date (`YYYY-MM-DD`, read as midnight UTC) or a timestamp whose zone is `Z` or an offset; from CLI 2026.12.2 a time with no zone, a month or a year alone, a date not in ISO 8601 form, or a day the calendar doesn't have is refused before the run. Alone, `--start-time` ends the window at the run's start; alone, `--end-time` starts each delta source that has a checkpoint or `startDate` where a run with no dates starts it (with neither, it starts no later than `--end-time`). Each source of the flow keeps its own checkpoint, where its next run as a delta export starts (less `lagOffset`) unless given `--start-time`. `--export-ids` is a comma-separated list of the page generators to run; a listener among them (webhook, NetSuite or Salesforce real-time, CDC or topic) is refused with 422 `The realtime export <id> of type <type> cannot be queued`, since listeners run only on their own events, and a run without the flag starts every page generator that isn't a listener. The flow must be enabled. A run or a test run of a flow saved without a page generator, or with page generators and nothing after them, answers 404 (`Flow not found` on a run), the same as an id nothing holds, and from CLI 2026.12.2 its hint says so: when `celigo flows get <flowId>` returns the flow, add the missing part. Jobs keep running for a few seconds after `cancel-jobs` returns. `run-stats` suggests a threshold (the p99 run time, rounded up, at least 5 minutes) once a flow has three completed runs. An alert recipient who isn't a user of the account yet is invited, and the API answers 403 when the account doesn't have proactive alerts.
 
 ### Test run
 
 ```bash
 celigo flows test-run <flowId> --export <exportId>
-celigo flows test-run-step-results <flowId> <runId> <exportOrImportId>
+celigo flows test-run-step-results <flowId> <runId> <stepId>
 ```
 
 For flows, `--export` (one page generator) is required. The flow may be enabled or disabled -- an enabled flow's test run answers 200 and runs (live-verified 2026-10-14; CLI 2026.9.x's help still says it must be disabled). `test-run` returns the stage names per step (`metadata`), the test `flowJob` (its `_id` is the `runId`), and `childJobs`.
@@ -235,7 +235,7 @@ celigo flows delete-execution-logs <flowId> --started-gte <iso> --started-lte <i
 ### Read the delta checkpoint
 
 ```bash
-celigo flows last-export-date <flowId>
+celigo flows last-export-date <flowId>    # the checkpoint of the flow's first source; each source keeps its own
 ```
 
 ### Organize with flow groups

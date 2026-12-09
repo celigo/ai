@@ -334,7 +334,7 @@ The operations on a flow beyond building it. Each reference lists its calls unde
 - **Change the structure** -- add a page generator (optionally with its own schedule, at a chosen position) or remove one; add or remove a page processor, at the top level or inside a router branch; replace one connection with another across every step
 - **Manage errors** -- list a step's open or resolved errors; resolve, retry, assign (to a user by email) or unassign, or tag them; delete resolved errors; read one error with its retry data and its HTTP request and response; edit an error's retry data before a retry; count open errors per step; group a step's errors by pattern
 - **Debug** -- read a step's captured HTTP requests and one request's detail, or delete them; arm and disarm execution logging; read a run's per-record execution logs, one record's stages, and one stage's data; delete the execution logs of a time range
-- **Read the delta checkpoint** -- the flow's last export date
+- **Read the delta checkpoint** -- the checkpoint of the flow's first source (each source keeps its own)
 - **Organize with flow groups** -- list an integration's flow groups, create one, assign flows to it, and remove one: move its flows out first, since a group that still holds flows survives being removed
 
 <!-- TIER:3 -->
