@@ -298,9 +298,10 @@ celigo tools remove-processor <id> <exportOrImportId> [--router <routerId>] [--b
 celigo tools connections <id>
 celigo tools replace-connection <id> <connectionId> <newConnectionId>   # every step at once, same connection type
 
-# Test run (the --file body is {"input": {...}})
+# Test run (the --file body is {"input": {...}}; a tool's test run answers the same without --export)
 celigo tools test-run <id> --file <path>
-celigo tools test-run-step-results <id> <runId> <exportOrImportId>
+# The results of a job of type tool can miss its errors, which are then in a step inside the job's Tool or in the stage <toolId>_input or <toolId>_output of the job's _toolId
+celigo tools test-run-step-results <id> <runId> <stepId>    # step ids are the test-run metadata keys
 celigo tools test-run-step-logs <id> <runId> <exportOrImportId>
 
 # Invoke (runs for real; the --file body is {"input": {...}, "overrides": {"connections": [...]}})
