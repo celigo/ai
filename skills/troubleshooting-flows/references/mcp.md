@@ -168,7 +168,7 @@ run_flow({ _id: "<flowId>" })
 ## Missed Scheduled Runs
 
 ```
-list_flows({ _id: "<flowId>" })                                   // disabled, schedule, timezone (none means UTC), and each pageGenerators[].schedule
+list_flows({ _id: "<flowId>" })                                   // disabled, schedule, timezone (none: the account owner's profile time zone, or UTC when the owner has none), and each pageGenerators[].schedule
 list_current_jobs({ body: { _flowIds: ["<flowId>"] } })           // a run still queued or running
 list_flow_runs({ type: "flow", _flowId: "<flowId>", limit: 5 })   // recent runs, times in UTC; triggeredBy "system" marks a scheduled one
 run_flow({ _id: "<flowId>" })                                     // catch up -- writes, so only once the user agrees

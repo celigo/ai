@@ -70,7 +70,7 @@ Saving a setting is `celigo integrations persist-settings`, a write -- see using
 
 ```bash
 celigo flows test-run <flowId> --export <exportId>
-celigo flows test-run-step-results <flowId> <runId> <exportOrImportId>
+celigo flows test-run-step-results <flowId> <runId> <stepId>
 celigo flows test-run-step-logs <flowId> <runId> <exportOrImportId>
 ```
 
@@ -78,7 +78,7 @@ The flow may be enabled or disabled -- an enabled flow's test run answers 200 an
 
 `test-run` returns `{metadata, flowJob, childJobs}` -- metadata lists stage names per bubble. Follow with `test-run-step-results` to get `stages[] = [{name, input, output, errors}]` per bubble. Errors include `retryData` inline. Test runs write no script-log entries, so read a hook's effect here; `celigo scripts debug-logs <scriptId>` only has entries from real runs.
 
-The operations in SKILL.md's "what each way of running something touches" table: a test run is `celigo flows test-run` (or `celigo tools test-run`, `celigo apis test-run`); invoking an export on its own is `celigo exports invoke <exportId>`, which reads live (and consumes the file on a Celigo Storage file export with `file.skipDelete: false`) -- without the id, `celigo exports invoke` previews a piped document, and a document that still carries `mockOutput` (as `celigo exports get` returns it) gets that snapshot back; invoking an import on its own is `celigo imports invoke`, which writes; a real run is `celigo flows run`; retrying is `celigo flows retry-errors`. The preview of a piped document reads no source either when, on an FTP export or an HTTP export in file mode with `file.output` set to `records`, it carries non-empty text in `sampleData`: that text comes back parsed with the document's `file` settings, as a lone `parse` stage. Send neither `mockOutput` nor `sampleData` to preview the records the source returns.
+The operations in SKILL.md's "what each way of running something touches" table: a test run is `celigo flows test-run` (or `celigo tools test-run`, `celigo apis test-run`); invoking an export on its own is `celigo exports invoke <exportId>`, which reads live (and consumes the file on a Celigo Storage file export with `file.skipDelete: false`) -- without the id, `celigo exports invoke` previews a piped document, and a document that carries a `mockOutput` other than `null` or `""` (a GET of the export returns any saved one) makes no read: a non-empty `mockOutput` object comes back as a lone `parse` stage holding one record at most, from its first item; invoking an import on its own is `celigo imports invoke`, which writes; a real run is `celigo flows run`; retrying is `celigo flows retry-errors`. The preview of a piped document reads no source either when, on an FTP export or an HTTP export in file mode with `file.type` `csv` and `file.output` `records`, `metadata` or omitted, it carries non-empty text in `sampleData`. Without a `mockOutput` that text is parsed with the document's `file` settings: with `records` or the output omitted its records go on to the stages after the parse, with `metadata` any `parse` stage has null `data`, and text with no data rows has no `parse` stage. These are not the only cases with no read. Send neither `mockOutput` nor `sampleData` to preview the records the source returns.
 
 ## 6. Execution logs
 
@@ -105,7 +105,7 @@ celigo flows disable-execution-logs <flowId>
 
 Execution logging auto-disables after `--duration` minutes; the CLI silently clamps a larger value to 60, and the platform enforces the plan's own `maxDebugDuration`. If the flow runs after the window expires, you get no logs. `celigo jobs get <jobId>` shows the `logMode` a past run ran under. The plan's limits (`enabled`, `maxLogMode`, `maxDebugDuration` in minutes, `maxRetentionPeriod` in days) are on the license: `celigo --jq '.[] | select(.logging) | {type, logging}' subscriptions licenses`.
 
-`execution-logs` and `query-execution-logs` don't list a record's stages, so ask `execution-log-detail --stage` for each one by name (SKILL.md step 7). `execution-logs` prints one page of the run's index, as `{logs, nextPageUrl}`; a run logged at `basic` has one too. Each `execution-log-detail` entry names its stage; an unknown stage returns the same empty result as one that captured nothing, with no error.
+`execution-logs` and `query-execution-logs` don't list a record's stages, so ask `execution-log-detail --stage` for each one by name (SKILL.md step 7). `execution-logs` prints one page of the run's index, as `{logs, nextPageUrl}`; a run logged at `basic` has one too. Each `execution-log-detail` entry names its stage; an unknown stage returns the same empty result as one that captured nothing, with no error. An `errors` entry's `errorId` is that error's `errorId` in `flows errors` (for a Tool step, the step inside the tool that failed); the entry is not updated when the error is resolved or deleted, so `flows errors` and `flows resolved-errors` say where it is now.
 
 ## 7. Low-level debug primitives
 
@@ -244,7 +244,7 @@ Truly stuck: capture `celigo jobs diagnostics <jobId>` and escalate to Celigo su
 ## Missed Scheduled Runs
 
 ```bash
-celigo --jq '{disabled, schedule, timezone, sources: [.pageGenerators[]? | {_exportId, schedule}]}' flows get <flowId>   # no timezone means UTC
+celigo --jq '{disabled, schedule, timezone, sources: [.pageGenerators[]? | {_exportId, schedule}]}' flows get <flowId>   # no timezone: the account owner's profile time zone, or UTC when the owner has none
 celigo jobs current --flow <flowId>                      # a run still queued or running
 celigo jobs list --type flow --flow <flowId> --limit 5   # recent runs, times in UTC; triggeredBy "system" marks a scheduled one
 celigo flows run <flowId> -y                             # catch up -- a write, so only once the user agrees
@@ -276,11 +276,11 @@ celigo flows delete-resolved-errors <flowId> <exportOrImportId> [errorIds] [-y]
 celigo flows tag-errors <flowId> <exportOrImportId>
 
 # Flow state
-celigo flows last-export-date <flowId>      # The delta checkpoint (lastExportDateTime)
+celigo flows last-export-date <flowId>      # The delta checkpoint of the flow's first source (each source keeps its own)
 celigo flows run <flowId> [--start-time <ISO8601>] [--end-time <ISO8601>] [--export-ids <ids>] [-y]   # Reprocess a window
 ```
 
-`--end-time` becomes the export's checkpoint, even a past one, so the next run re-reads everything after it (SKILL.md gotcha 6).
+`--start-time` and `--end-time` take a full calendar date (`YYYY-MM-DD`), read as midnight UTC, or a timestamp whose zone is `Z` or an offset, on a day the calendar has; a time that names no zone is refused before the run. `--end-time` becomes the checkpoint of each source the run covers, once the run completes, even a past one, so the next run re-reads everything after it (SKILL.md gotcha 6).
 
 ## Common Errors
 
