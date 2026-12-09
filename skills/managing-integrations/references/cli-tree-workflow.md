@@ -14,7 +14,7 @@ Promoted copies aren't lifecycle-linked to their source -- promote creates and u
 | `celigo status` | offline | What changed in the tree since the last pull. |
 | `celigo diff [refs...]` | reads the account | Compares the files you changed (or the refs you name) with the live account. |
 | `celigo lint [refs...]` | offline | Checks the documents against the published API schemas and a set of logic rules: a hook naming a function its script lacks, a script that doesn't parse, a `lookupName` with no lookup, a dangling `nextRouterId`, a Handlebars template that doesn't compile. |
-| `celigo push [--dry-run] [refs...]` | writes the account | Updates changed resources, creates new files that have no `_id`, and with `--prune` deletes resources whose files you removed. |
+| `celigo push [--dry-run] [refs...]` | writes the account | Updates changed resources, creates new files that have no `_id` (never a sync's dataset file: `status` lists one as untracked, `push` skips it, or refuses it when a ref names it, and `celigo datasets upsert --sync <syncId>` creates the dataset), and with `--prune` deletes resources whose files you removed. |
 | `celigo promote --to <profile> [--dry-run]` | writes another account or environment | Creates what the target lacks and updates what it holds, with every reference remapped to the target's ids. |
 | `celigo resolve <ref>` | offline | Prints the file behind a ref (`type:id`, a bare id, or a link file). |
 
