@@ -46,7 +46,7 @@ Dynamic file names in FTP/S3 exports and imports use Handlebars for timestamps a
 
 ### Delta tokens
 
-Delta exports get two platform variables: `{{lastExportDateTime}}`, the last successful run (the window's lower bound), and `{{currentExportDateTime}}`, this run's upper bound. These are not record fields -- the platform injects them at runtime into the export's HTTP/query context only.
+Delta exports get two platform variables: `{{lastExportDateTime}}`, the window's lower bound (the checkpoint of that source: each source of a flow keeps its own), and `{{currentExportDateTime}}`, this run's upper bound. These are not record fields -- the platform injects them at runtime into the export's HTTP/query context only.
 
 ## Quick Reference
 
