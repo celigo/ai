@@ -40,6 +40,9 @@ HTTP:
         Controls the Content-Type header and how request bodies are serialized.
       x-celigo-ai-guidance:
         - Default mediaType to "json" unless the API documentation specifies otherwise.
+        - >-
+          Never omit it: a POST without mediaType, or a PUT that leaves it out, fails with 422
+          `missing_required_field` "Expected field: mediaType to be present."
       x-lowercase: true
       examples:
         - json
@@ -574,9 +577,36 @@ HTTP:
               type: string
               x-celigo-agent:
                 - handlebars
-              description: Request body to send with the token refresh request.
+              description: |
+                Request body to send with the token refresh request. Written as a JSON object when
+                the refresh request's media type is `urlencoded` or `json` — `refreshMediaType`, or
+                the connection's `mediaType` when none is sent: a step's request then parses it as
+                JSON, and the media type decides how the parsed object is sent — as a form under
+                `urlencoded`, as JSON under `json`.
               examples:
-                - grant_type=refresh_token&refresh_token={{{connection.http.auth.token.refreshToken}}}
+                - '{"grant_type":"refresh_token","refresh_token":"{{{connection.http.auth.token.refreshToken}}}"}'
+              x-celigo-ai-guidance:
+                - >-
+                  A body written as a form string (`grant_type=client_credentials&client_id=...`)
+                  fails a step's request with 422 `invalid_json` — `An invalid JSON is sent in the
+                  request.body, error: please ensure that you have wrapped all JSON property names
+                  in quotes. details: Unexpected token 'g', "grant_type"... is not valid JSON` —
+                  when `refreshMediaType` is `urlencoded` or `json`, or is not sent on a connection
+                  whose `mediaType` is `urlencoded` or `json`, whether or not `refreshHeaders`
+                  carries a Content-Type. The message quotes the first characters
+                  of the refused body.
+                - >-
+                  A passing connection test does not prove the body. With `refreshMediaType` `json`,
+                  or not sent on a connection whose `mediaType` is `json`, the test sends a
+                  form-string body as written — it passes when `refreshHeaders` carries the form
+                  Content-Type — where a step's request fails. With `urlencoded`, or not sent on a
+                  connection whose `mediaType` is `urlencoded`, the test fails with `invalid_json`
+                  too. The test also passes with a form-string body while the application still
+                  accepts the saved token.
+                - >-
+                  For a token endpoint that takes form-encoded parameters, write the fields as a
+                  JSON object and set `refreshMediaType` to `urlencoded`: the platform sends them
+                  form-encoded. A Handlebars reference stays inside its JSON string value.
             refreshMediaType:
               type: string
               enum:
@@ -586,12 +616,28 @@ HTTP:
                 - plaintext
               x-enumDescriptions:
                 json: Send the refresh request body as application/json.
-                urlencoded: Send the refresh request body as application/x-www-form-urlencoded.
+                urlencoded: Send the members of the refreshBody JSON object as application/x-www-form-urlencoded.
                 xml: Send the refresh request body as application/xml.
                 plaintext: Send the refresh request body as text/plain.
               description: |
-                Content type for the token refresh request body.
-              default: urlencoded
+                Content type the token refresh request body is sent with. Under `urlencoded` and
+                `json`, `refreshBody` is written as a JSON object. When not sent, none is stored and
+                the refresh request uses the connection's `mediaType`.
+              x-celigo-ai-guidance:
+                - >-
+                  For a token endpoint that takes form-encoded parameters, use `urlencoded` with
+                  `refreshBody` written as a JSON object. Switching between `urlencoded` and `json`
+                  does not repair a form-string `refreshBody` on an export preview: the preview
+                  parses the body as JSON under both and refuses it with `invalid_json`, whereas
+                  under `json` a connection test sends a form-string body as written (and passes
+                  when `refreshHeaders` carries the form Content-Type).
+                - >-
+                  `plaintext` requires `refreshTokenPath` to be empty: a connection test with both
+                  answers 422 `invalid_config` — `http.auth.token.refreshTokenPath needs to be an
+                  empty field, if http.auth.token.refreshMediaType is plaintext.` With
+                  `refreshResponseMediaType` `json` and no `refreshTokenPath`, the token is read at
+                  `access_token`; a response without that field fails with
+                  `invalid_access_token_path`.
               x-lowercase: true
               examples:
                 - urlencoded

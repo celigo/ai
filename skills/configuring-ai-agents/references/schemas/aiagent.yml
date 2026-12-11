@@ -9,7 +9,7 @@ AiAgentConfig:
     two configuration formats:
 
     - **Built-in providers** — each has its own configuration block.
-      - **openai**: OpenAI models (GPT-4.1, GPT-5, etc.). Configure via the `openai` object.
+      - **openai**: OpenAI GPT models. Configure via the `openai` object.
       - **gemini**: Google Gemini models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.gemini`.
       - **anthropic**: Anthropic Claude models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.anthropic`.
     - **Catalog providers** — every other value of `provider` (Mistral, xAI, Hugging Face,
@@ -337,7 +337,7 @@ AiAgentConfig:
           type: string
           description: |-
             OpenAI model identifier. Open string (not an enum) — model names change frequently.
-          examples: ["gpt-5.4", "gpt-5.4-pro", "gpt-5-mini", "gpt-5-nano", "gpt-4.1-mini"]
+          examples: ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.4"]
           x-celigo-ui-override: >-
             Required by the AI agent configuration form. Encoded here to mirror the form so
             builders produce connectable configurations.
@@ -367,9 +367,14 @@ AiAgentConfig:
             Controls depth of reasoning for complex tasks.
           x-celigo-ai-guidance:
             - |-
-              Supported on reasoning-capable OpenAI models only (currently the GPT-5 family and the o-series).
-              Setting `reasoning` on a non-reasoning model (e.g.
-              `gpt-4.1-mini`) is rejected by the provider at runtime — omit the field on those models.
+              Whether a model takes `reasoning` depends on the model, and the save doesn't check
+              it. A `reasoning.effort` on `gpt-4.1` saves, and a run then fails with the provider's
+              400 `unsupported_parameter` ("Unsupported parameter: 'reasoning.effort' is not
+              supported with this model."). Omit `reasoning` on a model the AI agent form shows no
+              Reasoning effort for.
+            - |-
+              Leaving `reasoning` out is safe on a reasoning model as well: `gpt-6.1-sol` runs
+              without it.
           properties:
             effort:
               type: string
@@ -385,10 +390,20 @@ AiAgentConfig:
               description: How much reasoning effort the model should invest
               x-celigo-ai-guidance:
                 - |-
-                  How much reasoning effort the model should invest.
-                  Reasoning- capable models only — see `reasoning` for the gating rule.
+                  Each model takes its own subset of these values, and the AI agent form offers only
+                  that subset with the model's default preselected: `low` through `max` on
+                  `gpt-6.1-sol` (default `medium`), and `none` as well on `gpt-6-sol`, `gpt-6-luna`
+                  and `gpt-6.1-terra` (default `low`). Set a value the form offers for the model.
+                  When the model changes the form goes back to the new model's default; do the same.
                 - |-
-                  Any other value fails the save with 422 `enum` on `aiAgent.openai.reasoning.effort`.
+                  The save doesn't check the value against the model; the run does. On
+                  platform-managed credentials `none` on `gpt-6.1-sol` saves, and a record sent
+                  through `POST /v1/imports/{_id}/invoke` then comes back with `statusCode` 422 and
+                  `invalid_reasoning_effort`, whose message lists the models that take the value.
+                  `minimal` on `gpt-6.1-terra` comes back with the provider's 400
+                  `unsupported_value`, whose message lists the values the model takes.
+                - |-
+                  A value outside the enum fails the save with 422 `enum` on `aiAgent.openai.reasoning.effort`.
             summary:
               type: string
               enum: ["concise", "auto", "detailed"]
@@ -397,10 +412,6 @@ AiAgentConfig:
                 auto: Let the model decide the appropriate level of detail.
                 detailed: Comprehensive reasoning summary with full explanations.
               description: Level of detail in reasoning summaries
-              x-celigo-ai-guidance:
-                - |-
-                  Level of detail in reasoning summaries.
-                  Reasoning-capable models only — see `reasoning` for the gating rule.
         temperature:
           type: number
           minimum: 0
@@ -548,11 +559,12 @@ AiAgentConfig:
               description: Level of detail in the model's response
               x-celigo-ai-guidance:
                 - |-
-                  Supported on the GPT-5 family only. Other OpenAI models (e.g.
-                  `gpt-4.1`, `gpt-4.1-mini`,
-                  `gpt-4.1-nano`) accept only `medium` (the no-op default) — `low` and `high` are
-                  rejected by the provider at runtime.
-                  Omit the field entirely on non-GPT-5 models rather than relying on the default.
+                  Which values a model takes depends on the model, and the save doesn't check it.
+                  `gpt-6.1-terra` runs with `low` and with `high`, while `gpt-4.1` takes `medium`
+                  only: `high` saves, and a run then fails with the provider's 400
+                  `unsupported_value` on `text.verbosity` ("Unsupported value: 'high' is not
+                  supported with the 'gpt-4.1' model. Supported values are: 'medium'."). Omit the
+                  field unless the AI agent form offers the value for the model.
         tools:
           type: array
           description: |
@@ -756,7 +768,7 @@ AiAgentConfig:
           description: |-
             LiteLLM model identifier. For Gemini, models are stored without the `gemini/`
             prefix; for Anthropic, use the Claude model id (e.g. `claude-sonnet-4-6`).
-          examples: ["gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "claude-sonnet-4-6", "claude-opus-4-7"]
+          examples: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite", "claude-sonnet-4-6", "claude-opus-4-7"]
           x-celigo-ui-override: >-
             Required by the AI agent configuration form. Encoded here to mirror the form so
             builders produce connectable configurations.
@@ -1122,9 +1134,9 @@ AiAgentConfig:
                           effort cards write: 4000 for high, 2000 for medium, 1000 for low and 100 for
                           minimal. A value above 4000 or below 100 fails the save with 422 `max` or `min`.
                         - |-
-                          `gemini-2.5-pro` runs only from 128 and `gemini-2.5-flash-lite` only from 512. A
-                          value from 100 up to that floor saves, and every run then fails with the
-                          provider's 400 "thinking_budget is out of range".
+                          `gemini-2.5-flash-lite` runs only from 512. A value from 100 up to that floor
+                          saves, and every run then fails with the provider's 400 "thinking_budget is out
+                          of range".
                     thinkingLevel:
                       type: string
                       description: Controls how much thinking effort a Gemini 3 model applies; use higher levels for complex, multi-step tasks at the cost of latency and tokens. Leave it unset on Gemini 2.5 models, which take `thinkingBudget`.

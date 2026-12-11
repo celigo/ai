@@ -238,6 +238,9 @@ File:
 
           AI agents should select this value based on whether the integration needs to
           work with the file's content or just move/manage the files themselves.
+        - |-
+          On an AS2 export, `blobKeys` beside `type: "webhook"` is refused: an AS2 listener
+          hands its files on unparsed through `as2.blob` (see that field).
       enum: ["records", "metadata", "blobKeys"]
       x-enumDescriptions:
         records: Parses file contents into structured data records for processing in the flow.

@@ -50,8 +50,9 @@ ImportBase:
           Use NetSuiteHTTPImport (with `nsDomainType` and the http object) when neither is
           installed or the user asks for NetSuite's REST APIs; the platform's SuiteTalk connector
           catalogs `POST /services/rest/record/v1/<type>` for inserts and
-          `PATCH /services/rest/record/v1/<type>/{id}` for updates, and saving links the step to
-          them. NetSuiteImport is a legacy adaptor for accounts without the Celigo SuiteApp 2.0 —
+          `PATCH /services/rest/record/v1/<type>/{id}` for updates, and creating the step without
+          pointer fields links it to them (`nsDomainType` says when an update does).
+          NetSuiteImport is a legacy adaptor for accounts without the Celigo SuiteApp 2.0 —
           do not use it unless explicitly requested.
         - |-
           Use RDBMSImport (with the rdbms object) for built-in database types such as SQL Server,
@@ -120,11 +121,13 @@ ImportBase:
           is required." The import's `_connectionId` must be a netsuite connection — an http
           connection fails with 422 invalid_connection_type.
         - |-
-          With `suitetalk`, saving links `http._httpConnectorVersionId`, `_httpConnectorResourceId`
-          and `_httpConnectorEndpointIds` to the platform's SuiteTalk connector from each
-          `http.method` + `http.relativeURI` pair (for example `POST /services/rest/record/v1/customer`
-          links to that record type's insert endpoint), so the UI's Simple view renders an
-          API-authored step; `restlet` steps are not linked.
+          With `suitetalk`, an import saved without pointer fields is linked to the platform's
+          SuiteTalk connector — `http._httpConnectorVersionId`, `_httpConnectorResourceId` and
+          `_httpConnectorEndpointIds` are filled from each `http.method` + `http.relativeURI` pair
+          (for example `POST /services/rest/record/v1/customer` links to that record type's insert
+          endpoint) — on create, and on update only when `http.method` or `http.relativeURI` changed
+          in that request, so the UI's Simple view renders an API-authored step; `restlet` steps are
+          not linked. Pointer fields a save sends follow the rule on `http._httpConnectorEndpointIds`.
     externalId:
       type: [string, 'null']
       description: External identifier for correlating the import with a record in another system.
@@ -497,7 +500,8 @@ ImportBase:
         Records that match continue through the import; records that don't skip this import,
         counted as ignored, and continue to the next step. Filter expressions reference the
         incoming record's fields; when `oneToMany` is true the filter runs once per child record,
-        after the record is split, and references each child's fields.
+        after the record is split, and references each child's fields — except on an import that
+        calls a Tool (`ToolImport`), which does not fan out (see `oneToMany`).
       allOf:
         - $ref: '../common-schemas/filter.yml#/Filter'
       x-celigo-ai-guidance:
@@ -506,9 +510,9 @@ ImportBase:
 
           **Pre-Import Filtering**: Filters are applied to incoming records before they are sent to the destination system. A record that doesn't match is not sent, but it is not removed from the flow: it continues to the next step, so a later step that writes the destination's fields needs its own filter. Its response mapping still runs, against an empty, ignored response (`statusCode: 200`, `_json: {}`, `ignored: true`): a field mapped from `id` stays absent, fields mapped from `ignored` and `statusCode` hold `true` and `200`, and the step's `postResponseMap` hook still runs with the record in `postResponseMapData`. Live-verified 2026-11-20 on a flow test run of an import without `oneToMany`; a real flow run counted the record as ignored. With `oneToMany` only a child the filter excluded is mapped that way; a child it kept is mapped from the import's own response for it (`id` and `statusCode` land, `ignored` does not). The hook runs once per page on the re-joined records, whether the filter kept some children or none (same date, flow test run).
         - |-
-          With `oneToMany: true` the filter is evaluated after the fan-out, once per child record, never on the parent. A rule reads the child's own fields at the root (`<field>`) and the parent's fields under `_PARENT` (`_PARENT.<field>`). A rule on a parent-level field at the root matches no child: every child is counted as ignored, nothing is sent, and no error is raised. A script filter's `options.record` is the child. Live-verified 2026-11-20: rule filters on flow, Tool and API test runs and on real flow runs, a script filter on flow runs; in row mode (blank `pathToMany` on an array record) each row is the record the filter reads, with no `_PARENT`.
+          With `oneToMany: true` the filter is evaluated after the fan-out, once per child record, never on the parent. A rule reads the child's own fields at the root (`<field>`) and the parent's fields under `_PARENT` (`_PARENT.<field>`). A rule on a parent-level field at the root matches no child: every child is counted as ignored, nothing is sent, and no error is raised. A script filter's `options.record` is the child. Live-verified 2026-11-20: rule filters on flow, Tool and API test runs and on real flow runs, a script filter on flow runs; in row mode (blank `pathToMany` on an array record) each row is the record the filter reads, with no `_PARENT`. An import that calls a Tool (`ToolImport`) is the exception: saved with `oneToMany`, its filter's verdict for a child does not decide what the Tool receives — the Tool gets each whole incoming record (see `oneToMany`; live-verified 2026-12-01 on flow test runs and real flow runs).
         - |-
-          To send only some of a record's children, this is the setting: `oneToMany` with a filter on the child's field. The children the filter keeps are sent, the others are counted as ignored, and the re-joined record continues to the next step; the response mapping lands the response's fields on the kept children and the ignored response's fields on the others. A branching step cannot select children — it routes each record once, as a whole (see `oneToMany`). Live-verified 2026-11-20 on flow test runs; real flow runs showed the same kept and ignored counts.
+          To send only some of a record's children, this is the setting: `oneToMany` with a filter on the child's field. The children the filter keeps are sent, the others are counted as ignored, and the re-joined record continues to the next step; the response mapping lands the response's fields on the kept children and the ignored response's fields on the others. A branching step cannot select children — it routes each record once, as a whole (see `oneToMany`). Live-verified 2026-11-20 on flow test runs; real flow runs showed the same kept and ignored counts. Not on an import that calls a Tool (`ToolImport`): it does not fan out, and saved with `oneToMany` its Tool receives each whole incoming record whatever the filter decides for a child (see `oneToMany`; live-verified 2026-12-01 on flow test runs and real flow runs — a real run whose filter excluded every child counted none as ignored).
         - |-
           A child that is itself an array (the elements under `pathToMany` are arrays of rows) reaches the filter as the bare array, without `_PARENT`: a rule on a field name reads the first row, `<index>.<field>` reads the row at that index, a `_PARENT` path matches nothing, and a script filter's `options.record` is the array. Live-verified 2026-11-20 on flow test runs and real flow runs.
     traceKeyTemplate:
@@ -658,7 +662,18 @@ ImportBase:
             stage `preMapHook`. A return with more or fewer elements fails every record on the page
             with `invalid_extension_response` ("Extension result doesn't contain the same number
             of elements as the request object. Expected 2, got 1. Extension returned statusCode
-            200"), source `pre_map_hook`.
+            200"), source `pre_map_hook`. In flow runs (live, 2026-12-05): on an HTTP import, an
+            exception thrown here failed every record on the page too, each with the one thrown
+            message (`script_error`, source `pre_map_hook`), so one record is failed with
+            `{ errors }` for its element, never with a `throw`. On a NetSuite Distributed
+            import, an error the hook returned for one record as `code`, `message` and
+            `source: "preMap"` was stored on the import with that `code` and `message` at retry
+            stage `page_processor_import`, its source `pre_map_hook`, and the other records of
+            the page went on; with `proceedOnFailure` true on the flow step, the failed record
+            continued to the next step as well, carrying the failure. On an HTTP import, an
+            error returned as `code` and `message` alone was stored the same way — that `code`
+            and `message`, stage `page_processor_import`, source `pre_map_hook` — and the other
+            records of the page went on.
           x-celigo-ai-guidance:
             - |-
               Pre-map JavaScript hook — runs once per page BEFORE the
@@ -682,6 +697,34 @@ ImportBase:
               came back ``ignored: true``, ``stage: preMapHook``, with no
               error; one element for two records failed both with 422
               ``invalid_extension_response``.
+            - |-
+              To stop one record and let the rest of its page continue, return
+              ``{ errors: [{ code, message }] }`` for that record's element and name the
+              record in the message by a field that identifies it. A ``throw`` stops the whole
+              page: every record of it becomes an error with the same message, and a position
+              in the page that the message quotes identifies no record once the errors are
+              retried in another grouping.
+              Verified live 2026-12-05 in flow runs. NetSuite Distributed import, a page of
+              four, the hook returning ``{ errors: [{ code: "MISSING_SHIP_METHOD", message:
+              "Record <id> has no ship method", source: "preMap" }] }`` for one record and
+              ``{ data }`` for the others: one open error on the import with that code and
+              message, source ``pre_map_hook``, retry stage ``page_processor_import``,
+              ``traceKey`` the record's id; the other three records went on. The same with
+              ``proceedOnFailure: true`` on the flow step: the same one open error, and the
+              failed record reached the next step as well, its response-mapped fields holding
+              ``statusCode`` 422 and ``errors`` (the hook's code and message, ``source:
+              "pre_map_hook"``, ``stage: "page_processor_import"``). HTTP import, a page of
+              five, the element carrying ``code`` and ``message`` alone: one open error on the
+              import with that code and message, source ``pre_map_hook``, stage
+              ``page_processor_import``, ``traceKey`` the record's id; the other four records
+              went on. HTTP import, a hook that
+              threw inside its loop for one record of a page (of four, and of five): every
+              record of the page became an open error on the import, ``script_error``, source
+              ``pre_map_hook``, at stage ``page_processor_import``, each with the one thrown
+              message. Those errors retried: a record the check passes, alone, passed the hook
+              and was sent; such a record together with the one the hook throws at both failed
+              again, the message now quoting that record's position in the retried pair; two
+              records the check passes, together, both passed.
           allOf:
             - $ref: '../common-schemas/hooks.yml#/Hook'
         postMap:
@@ -692,7 +735,14 @@ ImportBase:
             Hook that runs after the import's mappings are applied but before records are sent
             to the destination system. Commonly used for adjustments that need the mapped
             (destination-shaped) record. Like `preMap`, its changes shape only the request this
-            import sends; the next step never sees them.
+            import sends; the next step never sees them. On an HTTP import with `mapping.fields`
+            in a flow run — the one case run (live, 2026-12-05) — an exception thrown here failed
+            every record on the page with the one thrown message (`script_error`, source
+            `post_map_hook`, retry stage `page_processor_import`), and
+            `{ errors: [{ code, message }] }` returned for one record's element failed that
+            record alone, stored with the hook's `code` and `message` and source
+            `post_map_hook`, while the other records went on. On the same import saved with no
+            `mapping`, the hook did not run.
           x-celigo-ai-guidance:
             - |-
               Post-map JavaScript hook — runs once per page AFTER the
@@ -706,6 +756,23 @@ ImportBase:
               Runtime contract: ``options.preMapData[]`` (the page as it
               entered the mapping step) + ``options.postMapData[]`` (the
               mapping output) → array same length as ``postMapData``.
+            - |-
+              Verified live 2026-12-05 in flow runs on an HTTP import with
+              ``mapping.fields``, a page of five. A hook that threw inside its
+              loop for one record left five open errors on the import, each
+              ``script_error``, source ``post_map_hook``, retry stage
+              ``page_processor_import``, with the one thrown message, and no
+              record reached the next step. Those errors retried: a record the
+              check passes, alone, passed the hook and went on; such a record
+              together with the one the hook throws at both failed again; two
+              records the check passes, together, both passed; the record the
+              hook throws at, alone, failed again. A hook that returned
+              ``{ errors: [{ code, message }] }`` for that record's element and
+              ``{ data }`` for the others left one open error with the hook's
+              code and message, source ``post_map_hook``, ``traceKey`` the
+              record's id, and the other four went on. On the same import saved
+              with no ``mapping``, neither hook had any effect: every record
+              was sent.
           allOf:
             - $ref: '../common-schemas/hooks.yml#/Hook'
         postSubmit:
@@ -788,6 +855,19 @@ ImportBase:
               retrying such errors, find out whether the destination took each
               record — the hook's message, or a lookup of the record there —
               and retry only the refusals.
+            - |-
+              On an HTTP import in a flow run — the one case run — an exception
+              thrown here failed every record on the page, each with the one
+              thrown message. Verified live 2026-12-05: a hook that threw
+              inside its loop for one
+              record of a page of five left five open errors on the import,
+              each ``script_error``, source ``post_submit_hook``, retry stage
+              ``page_processor_import``, and no record reached the next step.
+              Those errors retried: a record the check passes, alone, passed
+              the hook and went on; such a record together with the one the
+              hook throws at both failed again, the message now quoting that
+              record's position in the retried pair; two records the check
+              passes, together, both passed.
           allOf:
             - $ref: '../common-schemas/hooks.yml#/Hook'
         postAggregate:
@@ -901,6 +981,15 @@ ImportBase:
           Do not set this field unsolicited; the v2 default produces better
           output for modern connectors.
 
+          Not stored on an ``RDBMSImport`` whose ``queryType`` is
+          ``per_record``, ``per_page`` or ``first_page``, nor on a
+          ``JDBCImport`` whose ``queryType`` is ``per_record`` or
+          ``per_page``: a POST that carries this field answers 201 and a PUT
+          200, and the saved import holds no ``mapping``. Do not set it
+          there, even when the user asks for Mapper 1.0 — write a renamed
+          column or a fixed value in the import's SQL instead (see
+          ``rdbms.queryType``). With ``bulk_insert`` the field is stored.
+
           An import that carries both this field and ``mappings`` runs only
           ``mappings``: the Mapper 1.0 rows are ignored, with no error. A
           conversion to Mapper 2.0 therefore translates every row and removes
@@ -912,7 +1001,9 @@ ImportBase:
           for example when wrapping a legacy v1 connector or migrating
           from an older integration.  Those adaptors default to Mapper 2.0
           at ``mappings.yml#/Mappings``; emit this shape only when V1 is
-          intended.
+          intended — and never on a database import that runs a SQL
+          statement (``queryType`` ``per_record``, ``per_page``,
+          ``first_page``), where a save stores none (Adaptor routing above).
 
           Shape is a flat ``{fields, lists}`` pair: ``fields`` maps body-level
           destination columns; ``lists`` maps source arrays into destination
@@ -999,8 +1090,22 @@ ImportBase:
         structure — renaming fields, converting types, building nested objects, and applying
         formulas or lookups to derive values. The mapped output builds only the request this
         import sends: the next step receives the record as it arrived here, plus whatever this
-        step's response mapping merges back.
+        step's response mapping merges back. A database import that runs a SQL statement
+        (query type `per_record`, `per_page` or `first_page`) stores no mappings.
       x-celigo-ai-guidance:
+        - |-
+          ## Database imports that run a SQL statement hold no mappings
+
+          On an ``RDBMSImport`` whose ``queryType`` is ``per_record``,
+          ``per_page`` or ``first_page``, and on a ``JDBCImport`` whose
+          ``queryType`` is ``per_record`` or ``per_page``, this field is not
+          stored: a POST that carries it answers 201 and a PUT 200, and the
+          saved import holds no mappings (the Mapper 1.0 ``mapping`` field
+          the same). Write a renamed column or a fixed value in the
+          import's SQL (``rdbms.query`` / ``jdbc.query``) instead;
+          ``rdbms.query`` reads the record as it arrives (see that field).
+          An import whose ``queryType`` is ``bulk_insert`` keeps the
+          mappings it is sent.
         - |-
           ## Extract evaluation root
 
@@ -1082,8 +1187,35 @@ ImportBase:
           Agents SHOULD generate and validate lookups against the adaptor
           schema, then mirror the result here unchanged. The platform
           ignores extraneous fields on this top-level array.
-      allOf:
-        - $ref: '../common-schemas/lookups.yml#/Lookups'
+      type: array
+      items:
+        allOf:
+          - $ref: '../common-schemas/lookups.yml#/Lookups/items'
+          - type: object
+            properties:
+              method:
+                type: string
+                description: |
+                  Mirror of the ``http.lookups`` entry's ``method``, written here by a
+                  save on an HTTP import; see ``http.lookups`` for what it does.
+              relativeURI:
+                type: string
+                description: |
+                  Mirror of the ``http.lookups`` entry's ``relativeURI``, written here by
+                  a save on an HTTP import; see ``http.lookups`` for what it does.
+              body:
+                type: string
+                description: |
+                  Mirror of the ``http.lookups`` entry's ``body``, written here by a save
+                  on an HTTP import; see ``http.lookups`` for what it does.
+              useImportHeaders:
+                type: boolean
+                description: |
+                  On an HTTP import, a save writes an ``http.lookups`` entry's
+                  ``useImportHeaders`` here, whether the entry sends a request, holds
+                  a ``map`` or reads a lookup cache: the same value, and ``true`` when
+                  that entry omits it. What the flag does is documented on
+                  ``http.lookups``.
     inputContext:
       type: string
       enum: [record, envelope]
@@ -1248,14 +1380,50 @@ MappingField:
           quote, a backslash and an apostrophe intact, as `{"label": {{{jsonSerialize
           name}}} }` did. In double braces (`"{{jsonEncode name}}"`) the same row
           failed on that value with `Bad escaped character in JSON`.
+        - |-
+          Set the row's `lookupName` to get a lookup's value, with `extract` as the
+          source field: a `lookup` helper call in the row returned it on neither import
+          tried. `{{lookup "name" brand}}` failed every record that reached it, on an
+          HTTP import with `AsyncHelpers#resolveId: cannot resolve helper` and on a
+          Salesforce import with `no error message found.`, although for both the mapping
+          preview returned the placeholder text `{$ASYNCID$…}` with `success: true`.
+        - |-
+          As a tested value the call raises nothing and is wrong for every record: on
+          both imports `{{#if (lookup "name" brand)}}` was true also for a key the
+          lookup doesn't hold. `{{lookup.name}}` in a row is a path of the record, not
+          the import's lookup: on an HTTP import it wrote the record's own
+          `lookup.name` when the record had one and nothing otherwise.
     hardCodedValue:
       type: [string, 'null']
-      description: Static value written to `generate` instead of extracting from the source record.
+      description: |-
+        Static value written to `generate` instead of extracting from the source record.
+        The row's `dataType` converts it like any mapped value; on a row with no `dataType`
+        a text is written as given, null as null and an empty string as empty. When a row
+        also holds an `extract`, the `hardCodedValue` is the one written.
       x-celigo-ai-guidance:
         - |-
-          Static value written verbatim. Use it for every constant: a bare
-          string in ``extract`` is read as a field path. Mutually exclusive
-          with ``extract``.
+          Use it for every constant: a bare string in ``extract`` is read as a field
+          path. On a row with no ``dataType`` the text is written as given.
+        - |-
+          A null here is a value, not an unset field. In a mapper run for an HTTP import a
+          row with ``hardCodedValue: null`` and no ``dataType`` wrote the field as null, on
+          the body and on each element of a list, and a row holding both ``extract`` and
+          ``hardCodedValue`` wrote the ``hardCodedValue`` — a value, an empty string or
+          null — with no error.
+        - |-
+          The row's ``dataType`` converts the constant, a null included. A null was
+          written as an empty string on a ``string`` and on a ``json`` row, 0 on
+          ``number`` and an empty array on the array types, on the body and on each
+          element of a list, and failed a ``boolean`` row with
+          ``incompatible_destination_conversion``. To have the field written as null,
+          leave the row's ``dataType`` out; a ``json`` row writes null from the text
+          ``null``.
+        - |-
+          Keep a saved null when rewriting a mapping. A row left with neither
+          ``hardCodedValue`` nor ``extract`` wrote nothing in the mapper run, and an HTTP
+          import save refused it with 422 ``missing_required_field`` — ``Expected field:
+          mapping.fields[1].extract to be present.`` for the second body row,
+          ``mapping.lists[0].fields[1].extract`` for the second row of a list.
     dataType:
       type: string
       enum: [string, number, boolean, numberarray, stringarray, json]
@@ -1278,6 +1446,13 @@ MappingField:
           A value outside the enum (`date`, `datetime`, `object`, `objectarray`,
           `booleanarray`) fails the import save with 422 `enum`; a date destination is
           `string` with `extractDateFormat` / `generateDateFormat`.
+        - |-
+          On an HTTP import, a field set to **Date** in the mapping editor is stored as
+          `string` with the date formats filled in for it, and the editor shows a stored
+          `string` row that holds `extractDateFormat` and `generateDateFormat` as Date. Set
+          to Date with no date format, the field is stored as a plain `string` row and reads
+          String when its settings are reopened — the save did not fail; offer to set the
+          formats.
         - |-
           `number` drops the minus sign (`-3` is written as `3`) and `boolean` reads `"0"` as
           true; pass a signed number or a 0/1 flag through with no `dataType` instead.
@@ -1386,6 +1561,8 @@ MappingField:
             Expression evaluated when `when` is `expression`.
   x-celigo-ai-guidance:
     - |-
-      One Mapper 1.0 body field assignment. Exactly one of ``extract`` or
-      ``hardCodedValue`` should carry the value; setting both is
-      rejected by the mapper processor.
+      One Mapper 1.0 field assignment, on the body or in a list. Exactly one
+      of ``extract`` or ``hardCodedValue`` should carry the value. A row
+      holding both is not refused — the mapper processor wrote the
+      ``hardCodedValue`` — and a row holding neither was refused by an HTTP
+      import save (see ``hardCodedValue``).

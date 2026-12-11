@@ -90,4 +90,16 @@ AS2:
           - **Required Config**: Configuration only available on AS2 and VAN exports (as2.blob = true)
           - **Use Case**: Raw file transfers for binary files or when parsing is handled downstream
           - **Important Note**: Use this when you want to handle the file as a raw blob without automatic parsing
+        - |-
+          This flag is the whole-file form of an AS2 listener: `as2.blob: true` beside
+          `type: "webhook"`, with no `file` object. Do not write `file.output: "blobKeys"` on
+          an AS2 export: beside `webhook` it is refused with 422 `field_conflicts` on
+          `export.type`, "Blob transfers should have exp.type as blob and file.output as
+          blobKeys", whatever `as2.blob` holds.
+        - |-
+          Beside `as2.blob: true`, a `file` object with only `output: "records"`, or only
+          `skipDelete`, is refused with 422 `missing_required_field` on `file.type`, "File
+          sub-schema require file type."; an empty `file: {}` is dropped.
+          A `file` object with CSV parse settings is saved beside the flag; write one or the
+          other, so the export states one processing mode.
   required: []

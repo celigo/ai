@@ -1,8 +1,10 @@
 # Guardrail-owned contract for the `guardrail` object. It mirrors the import spec's
 # GuardrailConfig field for field. Its AI-agent branch (GuardrailAiAgentConfig, below) is a copy
 # of the tool-bearing AiAgentConfig with two deliberate differences: it has no `tools` arrays,
-# which the server rejects on guardrails, and its Gemini `thinkingConfig`, which a guardrail's
-# run never sends, says so and carries no model-family rule (see its canon record). Keep the
+# which the server rejects on guardrails, and the settings a guardrail's run does not take from
+# the stored document say so and carry no per-model rule: its Gemini `thinkingConfig` (see its
+# canon record) and its OpenAI `reasoning`, which the run leaves out, and `output.verbose`, which
+# the run sends as `medium`. Keep the
 # shared fields (type, confidenceThreshold, pii, moderation, and the provider blocks) in step
 # with specs/v1/import/components/schemas/{guardrail,aiagent}.yml when either side changes.
 GuardrailConfig:
@@ -365,7 +367,7 @@ GuardrailAiAgentConfig:
     configuration formats:
 
     - **Built-in providers** — each has its own configuration block.
-      - **openai**: OpenAI models (GPT-4.1, GPT-5, etc.). Configure via the `openai` object.
+      - **openai**: OpenAI GPT models. Configure via the `openai` object.
       - **gemini**: Google Gemini models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.gemini`.
       - **anthropic**: Anthropic Claude models via the LiteLLM proxy. Configure via `litellm` with overrides in `litellm._overrides.anthropic`.
     - **Catalog providers** — every other value of `provider` (Mistral, xAI, Hugging Face,
@@ -658,7 +660,7 @@ GuardrailAiAgentConfig:
           type: string
           description: |-
             OpenAI model identifier. Open string (not an enum) — model names change frequently.
-          examples: ["gpt-5.4", "gpt-5.4-pro", "gpt-5-mini", "gpt-5-nano", "gpt-4.1-mini"]
+          examples: ["gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.4"]
           x-celigo-ui-override: >-
             Required by the AI agent configuration form. Encoded here to mirror the form so
             builders produce connectable configurations.
@@ -684,12 +686,13 @@ GuardrailAiAgentConfig:
         reasoning:
           type: object
           description: |-
-            Controls depth of reasoning for complex tasks.
+            Saved with the guardrail but not sent to the model: a guardrail's run passes no
+            reasoning settings.
           x-celigo-ai-guidance:
             - |-
-              Supported on reasoning-capable OpenAI models only (currently the GPT-5 family and the o-series).
-              Setting `reasoning` on a non-reasoning model (e.g.
-              `gpt-4.1-mini`) is rejected by the provider at runtime — omit the field on those models.
+              Omit the field on a guardrail. Its run never sends it: an effort that fails an AI
+              agent's run (`none` on `gpt-6.1-sol`, `minimal` on `gpt-6.1-terra`, `max` on
+              `gpt-5.5`, `low` on `gpt-4.1`) saves and runs here.
           properties:
             effort:
               type: string
@@ -702,11 +705,7 @@ GuardrailAiAgentConfig:
                 high: Extensive reasoning effort for complex, multi-step tasks.
                 xhigh: Extended reasoning effort beyond high for demanding tasks.
                 max: Highest available reasoning effort.
-              description: How much reasoning effort the model should invest
-              x-celigo-ai-guidance:
-                - |-
-                  How much reasoning effort the model should invest.
-                  Reasoning- capable models only — see `reasoning` for the gating rule.
+              description: Reasoning effort saved with the guardrail; its run doesn't send it (see `reasoning`).
             summary:
               type: string
               enum: ["concise", "auto", "detailed"]
@@ -714,11 +713,7 @@ GuardrailAiAgentConfig:
                 concise: Brief, high-level reasoning summary.
                 auto: Let the model decide the appropriate level of detail.
                 detailed: Comprehensive reasoning summary with full explanations.
-              description: Level of detail in reasoning summaries
-              x-celigo-ai-guidance:
-                - |-
-                  Level of detail in reasoning summaries.
-                  Reasoning-capable models only — see `reasoning` for the gating rule.
+              description: Reasoning-summary level saved with the guardrail; its run doesn't send it (see `reasoning`).
         temperature:
           type: number
           minimum: 0
@@ -858,14 +853,14 @@ GuardrailAiAgentConfig:
                 low: Minimal detail in the model's response.
                 medium: Moderate detail in the model's response, the default level.
                 high: Maximum detail and verbosity in the model's response.
-              description: Level of detail in the model's response
+              description: |-
+                Saved with the guardrail but not sent to the model: a guardrail's run asks for
+                `medium` whatever this holds.
               x-celigo-ai-guidance:
                 - |-
-                  Supported on the GPT-5 family only. Other OpenAI models (e.g.
-                  `gpt-4.1`, `gpt-4.1-mini`,
-                  `gpt-4.1-nano`) accept only `medium` (the no-op default) — `low` and `high` are
-                  rejected by the provider at runtime.
-                  Omit the field entirely on non-GPT-5 models rather than relying on the default.
+                  Omit the field on a guardrail. Its run asks for `medium` in place of the stored
+                  value: `high` on `gpt-4.1`, which fails an AI agent's run, saves and runs here,
+                  and so does `low`.
         tools:
           type: array
           deprecated: true
@@ -922,7 +917,7 @@ GuardrailAiAgentConfig:
           description: |-
             LiteLLM model identifier. For Gemini, models are stored without the `gemini/`
             prefix; for Anthropic, use the Claude model id (e.g. `claude-sonnet-4-6`).
-          examples: ["gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.5-flash-lite", "claude-sonnet-4-6", "claude-opus-4-7"]
+          examples: ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-2.5-flash-lite", "claude-sonnet-4-6", "claude-opus-4-7"]
           x-celigo-ui-override: >-
             Required by the AI agent configuration form. Encoded here to mirror the form so
             builders produce connectable configurations.

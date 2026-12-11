@@ -355,6 +355,16 @@ AS2:
           description: Cipher for encrypting messages sent to the partner. Any value other than NONE requires unencrypted.partnerCertificate.
           examples: ["AES256"]
           x-celigo-ui-override: "Required by the connection form (as2.partnerStationInfo.encryptionType)."
+          x-celigo-ai-guidance:
+            - |-
+              On a connection that also signs, set encoding and signatureEncoding as well. With
+              signing SHA256, this field 3DES or AES128, and neither of the two set, every send
+              was observed to fail with `Encryption type error: Encryption failed` (code
+              `encrypt_type`, source `internal`).
+            - |-
+              What ended it: the same connection sent with this field NONE, and sent again with
+              3DES once encoding and signatureEncoding were both set to binary. That is one
+              observed cause of the error, not the only one; encoding lists the setups observed.
         encoding:
           type: string
           enum:
@@ -365,6 +375,21 @@ AS2:
             binary: Send message content as raw binary data.
           description: Content transfer encoding for outbound messages. Shown in the form only when encryptionType is not NONE.
           examples: ["base64"]
+          x-celigo-ai-guidance:
+            - |-
+              Set this and signatureEncoding on a connection that both signs and encrypts.
+              Observed with signing SHA256, encryptionType 3DES or AES128, and neither field set:
+              every send failed with `Encryption type error: Encryption failed` (code
+              `encrypt_type`, source `internal`).
+            - |-
+              What ended it: the same connection sent with encryptionType NONE, and sent again
+              with 3DES once encoding and signatureEncoding were both set to binary. A connection
+              with signing SHA256, encryptionType 3DES and only signatureEncoding set (base64)
+              also sent.
+            - |-
+              That is one observed cause of the error, not the only one: a connection with both
+              fields set has failed with the same message. The error names no field, so check
+              both fields on the connection when it appears.
         signatureEncoding:
           type: string
           enum:
@@ -375,6 +400,12 @@ AS2:
             binary: Send the digital signature as raw binary data.
           description: Encoding applied to the digital signature on outbound messages.
           examples: ["base64"]
+          x-celigo-ai-guidance:
+            - |-
+              Set this and encoding on a connection that both signs and encrypts. With signing
+              SHA256, encryptionType 3DES or AES128, and neither field set, every send was
+              observed to fail with `Encryption type error: Encryption failed` (code
+              `encrypt_type`, source `internal`). encoding lists the setups observed.
     userStationInfo:
       type: object
       description: |-
