@@ -252,10 +252,10 @@ Overrides:
                 description: Salt used to encrypt the corresponding webhook password.
               successStatusCode:
                 type: integer
-                description: Overrides the HTTP status code returned to the webhook caller after successful processing.
+                description: Overrides the HTTP status code returned to the webhook caller when its request is accepted.
               successBody:
                 type: string
-                description: Overrides the response body returned to the webhook caller after successful processing; ignored when the status code is 204.
+                description: Overrides the response body returned to the webhook caller when its request is accepted; ignored when the status code is 204.
               successMediaType:
                 type: string
                 description: Overrides the Content-Type of successful webhook responses; must match the format of the success body.

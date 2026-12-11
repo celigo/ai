@@ -13,7 +13,8 @@ OneToMany:
     (a flow's page generator) has no incoming record, so the fields are saved but have no effect on
     the records it produces; to emit one record per array element from a standalone export, use a
     `hooks.preSavePage` script, or for a file-definition export make the repeating segment the
-    record boundary in the definition's rules.
+    record boundary in the definition's rules. An import that calls a Tool (`ToolImport`) does not
+    fan out: its Tool runs once per incoming record.
   x-celigo-ai-guidance:
     - |-
       Only imports and lookups (exports placed as page processors) fan out. On a standalone export
@@ -24,6 +25,24 @@ OneToMany:
       Never propose these fields as the way to split a standalone export's records; that is
       ``hooks.preSavePage`` work (or, for a file definition, the definition's record boundary).
       The rules below apply only on a step that receives a record.
+    - |-
+      An import that calls a Tool (``ToolImport``) does not fan out either. A ``ToolImport`` that
+      has ``oneToMany`` / ``pathToMany`` saved on it calls its Tool once per incoming record with
+      the whole record — a record whose array is empty included — and its ``filter`` and
+      ``mappings`` stop shaping what the Tool receives: a Tool whose input schema requires a
+      field found only on the children fails the record with
+      ``tool_input_schema_validation_failed``. On a flow test run the step's own stage data still
+      lists the children, the filter's verdict for each and the mapped children, so read what the
+      Tool received from the Tool's own input stage, not from the step's. This is a known issue.
+      Live-verified 2026-12-01 on flow test runs and real flow runs, and on such a step inside a
+      Tool.
+    - |-
+      Never set ``oneToMany`` / ``pathToMany`` on a ``ToolImport``. To call a Tool once per child,
+      have the flow's source emit one record per child, or call ``POST /v1/tools/{_id}/invoke``
+      once per child from an HTTP import with ``oneToMany`` over the array. Live-verified
+      2026-12-01 on real flow runs: each child reached the Tool as its own input, and the HTTP
+      import made no call for a record whose array is empty. The rules below do not apply to a
+      ``ToolImport``.
     - |-
       Two modes, decided by the SHAPE of the record entering the step. Object record with a child
       array under a field → set ``pathToMany`` to that field. Array record (a ``groupByFields``
@@ -53,8 +72,33 @@ OneToMany:
       ``{{rows.length}}``) and ``record.*`` is undefined — ``{{record.0.<field>}}`` renders empty
       in the HTTP body and leaves its field out of a mapping, while the record still succeeds with
       no error. ``{{0.<field>}}`` resolves in a mapping expression but renders empty in the body;
-      ``{{rows.0.<field>}}`` works in both. Live-verified 2026-10-26 in import previews and real
-      flow runs.
+      ``{{rows.0.<field>}}`` resolves in both. Live-verified 2026-10-26 in import previews and real
+      flow runs. That is what a run resolves, not which form to write: in a mapping row of an
+      import with a ``pathToMany`` write the index key, ``{{0.<field>}}`` — the next entry says
+      why — and keep ``{{rows.0.<field>}}`` for the HTTP body template.
+    - |-
+      In a mapping row of an IMPORT with a ``pathToMany`` whose child is an ARRAY of rows, read a
+      row's field by the row's index key — ``{{0.<field>}}`` — not ``{{rows.0.<field>}}``. A run
+      resolves the two alike, but the import's mapping editor reads the step's input as a record:
+      while a row's source is a Handlebars expression that reads a ``rows.`` path — at its start
+      or as a helper's argument — its Save and its Preview both stop with "The source field values
+      should start with 'record' since input data is of the type record. For instance
+      record.field1, record.field2, etc." and no change to the mapping is saved, the removal of
+      another row included. This is a known issue. With the same rows on the index key the editor
+      saves and previews the mapping. Live-verified 2026-12-05 on an HTTP import, in its mapping
+      editor and in import previews. Not watched, so nothing is claimed for them: the mapping
+      rows of a lookup or an AI agent, an import of another type, a blank ``pathToMany``.
+    - |-
+      On that import, do not follow the editor's message on an array child:
+      ``{{record.0.<field>}}`` — also what the editor's field list inserts for such a row — and
+      ``{{record.<field>}}`` render nothing in a run. ``{{#each rows}}…{{/each}}`` is not refused
+      and iterates the rows in a run; among the rows of an array builder over ``$[*]`` read the
+      row itself (``{{<field>}}``, ``$.<field>``); the editor's own Preview leaves the ``each``
+      row out and shows those builder rows empty, so check them with a run. The HTTP body template
+      keeps ``{{rows.0.<field>}}``. On an OBJECT child the message is right:
+      ``{{rows.0.<field>}}`` and ``{{0.<field>}}`` render nothing there, and ``{{record.<field>}}``
+      is the form. Live-verified 2026-12-05 on an HTTP import, in its mapping editor and in import
+      previews.
     - |-
       An array child's ``_PARENT`` reaches mapping expressions (``{{_PARENT.<field>}}``) and
       JSONPath extracts (``$._PARENT.<field>``; the child's own rows are ``$[0].<field>``) —

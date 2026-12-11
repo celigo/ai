@@ -19,6 +19,55 @@ Http:
       entry carries the full path from `/services/rest/record/v1/<type>` (SuiteTalk) or
       `/app/site/hosting/restlet.nl?script=<id>&deploy=<n>` (custom RESTlet); the host and the
       token signature come from the connection.
+    - |-
+      ## Which roots a run gives a `relativeURI`, header-value or `body` template
+
+      A run binds the record's shape root (`record`, `rows`, `batch_of_records`) for a
+      template only when that template's own text holds a reference to the root that the
+      platform recognizes. `{{record.id}}`, `{{{encodeURI record.name}}}` and
+      `{{#with record}}` were recognized. A reference was not recognized when its
+      expression also held a brace inside a quoted argument after the root, such as a
+      pattern's quantifier (`{{{encodeURI (regexMatch record.name "[0-9]{4}")}}}`), or a
+      closing brace inside one before it (`(join "}" "a" record.name)`), nor when written
+      `@root.record.name`; a quoted path is text, not a reference
+      (`{{getValue 'record.id' 'DEFAULT'}}` alone rendered `DEFAULT`). The template is then
+      rendered without the root. On a single-operation import and on a `blob: true`
+      upload a `relativeURI` or a header value fails every record with
+      `handlebars_template_parse_error` (`Unable to read "<field>" from undefined`), and
+      a `body` fails it when a helper is handed the missing value (`Unable to read
+      "replace" from undefined` for `regexReplace`). On a composite UPDATE/CREATE import
+      the URI and the body of the operation a record takes decide, whatever the other
+      operation's hold, and a header value counts for both. In import previews, in
+      either order of `requestType`, a record that took the operation listed second
+      failed with the same errors. A record that took the operation listed first failed
+      the same way for a `body`; for a `relativeURI` or a header value the preview
+      answered with the input record alone, no stages and no error — the answer
+      `relativeURI` describes for a URI that cannot be rendered, which a run drops with
+      no error stored. A run of a composite import was not watched for it. This is a
+      known issue.
+      Write the quantifier without braces (`[0-9][0-9][0-9][0-9]`), or keep one
+      recognized reference to the root in the same template, which restores it for the
+      whole template: the failing URI went out once `{{record.id}}/` stood before the
+      expression, and inside `{{#with record}}…{{/with}}` with the field read by name.
+      Each template is judged alone — a recognized reference in the URI did not serve a
+      header value, nor the reverse, and on a composite import the UPDATE URI did not
+      serve the CREATE URI, nor the reverse. Live-verified 2026-12-05 with one-record
+      sends through an HTTP import, import previews and a real flow run; `rows` on a
+      grouped record, `batch_of_records` under a `batchSize` of 2 and the composite
+      import were read in import previews alone.
+    - |-
+      ## `data` on an import that uploads a file's bytes (`blob: true`)
+
+      `data` is the file's record itself, not a list: in the URI, a header value and the
+      body, `{{data.<field>}}` and a bare `{{<field>}}` rendered it, with or without a
+      `record` reference in the template. `{{data.0.<field>}}` did not resolve: in the URI
+      and in a header value the record failed with `handlebars_template_parse_error`
+      (`"<field>" not defined in undefined`; `Unable to read "<field>" from undefined`
+      inside a helper), and in the body it rendered empty. On an import of records `data`
+      is the list, and for a single object record `{{data.0.<field>}}`,
+      `{{data.<field>}}` and the bare field all rendered in the URI and the body.
+      Live-verified 2026-12-05: the upload with one-file sends and a real flow run, the
+      import of records with import previews.
   properties:
     sendPostMappedData:
       type: boolean
@@ -39,17 +88,21 @@ Http:
     strictHandlebarEvaluation:
       type: boolean
       description: |-
-        Intended to make handlebars expressions that reference a missing field raise an error instead of rendering an empty string. In live runs on an HTTP import it does not have that effect on `http.body` templates or mapping expressions — an undefined path still renders empty and the record succeeds with the flag true — and `relativeURI` / `headers[].value` templates already fail on an undefined path regardless of this flag. Not a safeguard against a wrong template root or a misspelled path.
+        Intended to make handlebars expressions that reference a missing field raise an error instead of rendering an empty string. In live runs on an HTTP import it does not have that effect on `http.body` templates or mapping expressions — an undefined path still renders empty and the record succeeds with the flag true — and `relativeURI` / `headers[].value` templates never render an undefined path empty regardless of this flag: on a single-operation import the record fails, and on a composite UPDATE/CREATE import a record whose `relativeURI` cannot be rendered is dropped with no error stored (a known issue, see `relativeURI`). Not a safeguard against a wrong template root or a misspelled path.
       x-celigo-ai-guidance:
         - |-
           Do not rely on this flag to catch a mis-rooted or misspelled path. Live-verified
           2026-09-24 on an HTTP import in real flow runs with the flag ``true``: an undefined
           ``{{record.<field>}}`` in ``http.body`` and an undefined ``{{<field>}}`` in a mapping
           expression both rendered empty and the record succeeded — the same outcome as with
-          the flag ``false`` or unset. Relative URI and header templates fail on an undefined
-          path regardless of this flag. To catch a wrong root, check the template against the
-          record's shape (``record`` for an object, ``rows`` for a grouped record,
-          ``batch_of_records`` when ``batchSize`` exceeds 1) before saving.
+          the flag ``false`` or unset. Relative URI and header templates never render an
+          undefined path empty, regardless of this flag: on a single-operation import the
+          record fails. On a composite UPDATE/CREATE import a record whose relative URI
+          cannot be rendered is dropped instead, with no error stored (a known issue, see
+          ``relativeURI``); a header template on a composite import was not watched. To
+          catch a wrong root, check the template against the record's shape (``record`` for
+          an object, ``rows`` for a grouped record, ``batch_of_records`` when ``batchSize``
+          exceeds 1) before saving.
     formType:
       type: string
       enum:
@@ -131,13 +184,13 @@ Http:
         xml: XML request body sent as application/xml.
         json: JSON request body sent as application/json, the most common format.
         csv: CSV data sent as text/csv.
-        urlencoded: URL-encoded form data sent as application/x-www-form-urlencoded.
+        urlencoded: URL-encoded form data sent as application/x-www-form-urlencoded; the body is authored as a JSON object and the platform form-encodes its members at send time.
         "form-data": Multipart form data for file uploads and mixed content; the body is authored as a JSON array of parts and the platform generates the MIME boundary at send time.
         "octet-stream": Raw binary data sent as application/octet-stream.
         plaintext: Plain text content sent as text/plain.
       description: |-
         Content type used to serialize the request body sent to the target API.
-        Most REST APIs use json.
+        Most REST APIs use json. When omitted, the connection's `http.mediaType` applies.
       x-celigo-ai-guidance:
         - |-
           ``form-data`` changes the body contract entirely: author ``http.body``
@@ -145,6 +198,13 @@ Http:
           guidance on ``body``) instead of a Handlebars record template. Do not
           include a MIME boundary — integrator.io adds it automatically when
           the data is sent.
+        - |-
+          ``urlencoded`` does not make ``http.body`` a form string: author the
+          body as a JSON object whose members are the form fields (see the
+          form-encoded guidance on ``body``) and integrator.io form-encodes it
+          when the request is sent. A body that is already a form string
+          (``status=open&limit=5``, percent-encoded or not) fails every record
+          with 422 ``invalid_json`` before any request is sent.
       examples:
         - json
         - xml
@@ -156,24 +216,53 @@ Http:
         x-celigo-refModel: httpconnectorendpoints
       description: |-
         The connector endpoints this import calls, one per entry of `relativeURI` / `method` (for
-        example a CREATE and an UPDATE endpoint), shown in the UI as the selected endpoints. On save the
-        platform derives them (with the version and resource ids) from each `relativeURI` / `method`
-        pair that matches an endpoint of the connector the connection is bound to, and replaces ids
-        that belong to another connector; ids for the connection's own connector are kept as sent, and
-        when nothing matches, or the connection has no connector, whatever was sent is kept.
+        example a CREATE and an UPDATE endpoint), shown in the UI as the selected endpoints. Ids of
+        endpoints of the connector API the connection is bound to are stored as sent when the
+        endpoint has the import's `method` — `relativeURI` and the number of entries are not checked;
+        ids of another connector, or of another API of the same connector, are never stored, and the
+        platform then links the import from its `relativeURI` and `method` or leaves it with no
+        pointer fields. When a save carries no ids, the platform links an import with one operation
+        to the endpoint its `relativeURI` and `method` match: on create, and on update only when
+        `relativeURI` or `method` changed in that request.
       x-celigo-ai-guidance:
         - |-
           To build an import on a prebuilt connector, bind the CONNECTION (`http._httpConnectorId`) and
-          write each operation's `relativeURI` and `method` into the positional arrays; the platform links
-          the import to those endpoints on save, so the pointer fields may be omitted. Read the saved
-          import back: missing entries mean a URI matched no endpoint of the connection's connector. Set
-          `_httpConnectorVersionId`, `_httpConnectorResourceId` and `_httpConnectorEndpointIds` together
-          only to pin same-connector endpoints the URIs would not match. Imports use this plural field;
-          the singular `_httpConnectorEndpointId` is dropped on write. Endpoint discovery through the
-          published operations: `GET /v1/httpconnectors/{_id}`, `…/{_id}/httpconnectorresources`,
-          `…/{_id}/{_httpConnectorResourceId}/httpconnectorendpoints`, and
-          `…/{_id}/{_httpConnectorResourceId}/{_id}` for an endpoint's `method` and `relativeURI`.
-          Verified against the live API 2026-09-21.
+          write the operation's `relativeURI` and `method`: on create the platform links an import with
+          one operation to the endpoint they match (path parameters and query strings still match) and
+          fills `_httpConnectorVersionId` and `_httpConnectorResourceId`, so the pointer fields may be
+          omitted. Read the saved import back — no `_httpConnectorEndpointIds` means nothing was
+          linked: the pair matched no endpoint, or the import has several operations (a create with
+          two matching operations and no ids was linked on some connectors and not on others). Send
+          the three pointer fields together to link it yourself.
+        - |-
+          On update, send the pointer fields back as read. A PUT that omits them removes the link, and
+          the platform links the import again only when `relativeURI` or `method` changed in the same
+          request and match an endpoint; ids sent back are kept even when `relativeURI` now names
+          another endpoint, so to move an import to another endpoint send that endpoint's ids with its
+          `relativeURI` and `method`.
+        - |-
+          An id whose endpoint has another `method` than the import is not kept when `relativeURI` and
+          `method` match an endpoint: the platform links the matching endpoint instead, on create and
+          on update. When they match none the id is kept, and on an import with several operations it
+          was kept as sent.
+        - |-
+          Ids that are not of the connection's own connector API — another connector's, or another
+          API's of the same connector — are never stored, and the pointer fields the import had are
+          not kept either. On create, and on a PUT that moves `relativeURI` to a path an endpoint has,
+          the platform links the endpoint that `relativeURI` and `method` match; when they match none,
+          or the PUT leaves `relativeURI` and `method` as saved, the import is left with no pointer
+          fields.
+        - |-
+          On a connection that is not bound to a connector the three pointer fields are stored as
+          sent, on create and on update — neither `relativeURI` nor the endpoint's `method` is
+          checked — nothing is linked, and a PUT that omits them removes them. Imports use this plural
+          field: the singular `_httpConnectorEndpointId` is dropped on write, and so is an
+          `_httpConnectorId` on the import itself, top-level or under `http`.
+        - |-
+          Endpoint discovery through the published operations: `GET /v1/httpconnectors/{_id}`,
+          `…/{_id}/httpconnectorresources`, `…/{_id}/{_httpConnectorResourceId}/httpconnectorendpoints`,
+          and `…/{_id}/{_httpConnectorResourceId}/{_id}` for an endpoint's `method` and `relativeURI`.
+          Verified against the live API 2026-12-05.
     blobFormat:
       type: string
       enum:
@@ -211,7 +300,9 @@ Http:
           A batched import's templates iterate ``{{#each batch_of_records}}`` and address
           ``this.record.<field>`` (``this.rows.0.<field>`` for grouped records), or iterate
           the bare records as ``{{#each data}}``; a ``{{record.<field>}}`` left at the root
-          renders empty in the body and fails the request in a relative URI or header. With
+          renders empty in the body and fails the request in a relative URI or header (on a
+          composite UPDATE/CREATE import a record whose relative URI cannot be rendered is
+          dropped instead, with no error stored — a known issue, see ``relativeURI``). With
           the default batch size the shape root is ``record`` / ``rows``, ``data`` holds that
           one record, and ``batch_of_records`` is undefined.
       examples:
@@ -303,10 +394,10 @@ Http:
         Relative URI path for each import request, as an array of strings (never an object); values can include Handlebars expressions for dynamic segments.
         Templates render against the pre-mapped record — the original input before the Import's mapping step — because URI construction usually needs business identifiers that mappings may rename or remove.
         For composite (upsert) imports, the array is positionally aligned with method and requestType, and existingExtract decides the index used at runtime: the UPDATE index when its field has a value, the CREATE index when it is empty or missing.
-        Reference the existing record ID in the UPDATE URI with `{{{data.0.fieldName}}}` (triple braces with the data.0 prefix).
+        Reference the existing record ID in the UPDATE URI with `{{{data.0.fieldName}}}` (triple braces with the data.0 prefix) on an object record and with `{{{rows.[0].fieldName}}}` on a grouped record, where `data.0.fieldName` does not resolve; `existingExtract` names the same field plainly on both.
         Use separate array elements per operation rather than `{{#if}}` conditionals inside a single URI.
-        URI templates render strictly: a path that is undefined on the record — such as `record.<field>` on a grouped record, whose root is `rows` — fails the request instead of rendering empty.
-        A field the record lacks, or a `{{lookup.<name>}}` whose lookup found nothing, fails that record before anything is sent, with `handlebars_template_parse_error` (source `application`, classification `parse`): `Failed to generate request url from template: <URL>. Details: "<field>" not defined in the model.` That is missing data, not template syntax, and a retry of the same record fails the same way: send records that may lack the destination id through a composite UPDATE/CREATE import (`existingExtract`), or skip them with `ignoreMissing` and `ignoreExtract`.
+        URI templates render strictly: a path that is undefined on the record — such as `record.<field>` on a grouped record, whose root is `rows` — never renders empty; on a single-operation import it fails the request, and on a composite UPDATE/CREATE import the record is dropped with no error stored, a known issue described in the guidance below.
+        On a single-operation import a field the record lacks, or a `{{lookup.<name>}}` whose lookup found nothing, fails that record before anything is sent, with `handlebars_template_parse_error` (source `application`, classification `parse`): `Failed to generate request url from template: <URL>. Details: "<field>" not defined in the model.` That is missing data, not template syntax, and a retry of the same record fails the same way: send records that may lack the destination id through a composite UPDATE/CREATE import (`existingExtract`), or skip them with `ignoreMissing` and `ignoreExtract`.
         A field that holds an empty string renders empty, and the request is sent without the value. A field that holds null renders the text `null` (a URI of `/orders/{{record.id}}` is sent as `/orders/null`), and a field under an object that is null fails the record like a missing one (`"<field>" not defined in null`).
       x-celigo-ai-guidance:
         - '**CRITICAL: This MUST be an array of strings, NOT an object.**'
@@ -322,25 +413,11 @@ Http:
             ✅ ``"relativeURI": ["/customers/{{{record.customerId}}}"]``
             ❌ ``"relativeURI": "/fba/outbound/2020-07-01/fulfillmentOrders"``  ← scalar string
             ❌ ``"relativeURI": "/customers/{{{record.customerId}}}"``           ← scalar string
-
-          The array shape exists to support the composite create+update
-          pattern (see "Composite/upsert imports" below), where the
-          ``relativeURI``, ``method``, and ``requestType`` arrays are
-          positionally aligned.  Single-operation imports still use the
-          same shape -- a 1-element array -- so the runtime never has
-          to special-case the scalar form.
-        - |-
-          ## Single-operation imports (one element):
-          ```json
-          "relativeURI": ["/api/v1/customers"]
-          ```
         - |-
           ## Composite/upsert imports (multiple elements — positionally aligned):
           For imports with both CREATE and UPDATE in requestType, relativeURI, method,
           and requestType arrays are **positionally aligned**. Each index corresponds
-          to one operation. The existingExtract field determines which index is used at
-          runtime: if the existingExtract field has a value → use the UPDATE index;
-          if empty/missing → use the CREATE index.
+          to one operation.
 
           Example of a composite upsert:
           ```json
@@ -354,8 +431,42 @@ Http:
 
           **IMPORTANT**: For composite imports, use the `{{{data.0.fieldName}}}` handlebars
           syntax (triple braces with data.0 prefix) to reference the existing record ID in
-          the UPDATE URI. Do NOT use `{{#if}}` conditionals in a single URI — use separate
-          array elements instead.
+          the UPDATE URI when the import receives object records. When it receives grouped
+          records (each record a list of rows) `{{{data.0.fieldName}}}` does not resolve:
+          read the ID from the first row, `{{{rows.[0].fieldName}}}`. `existingExtract`
+          stays the plain field name in both cases.
+        - |-
+          ## A URI that cannot be rendered, on a composite import
+
+          A URI cannot be rendered for a record when it reads a path the record's
+          shape does not have (`record.<field>` or `data.0.<field>` on a grouped
+          record, `rows.[0].<field>` on an object record) or a field the record
+          lacks. A single-operation import reports it in a run: each such record
+          fails with `handlebars_template_parse_error`. A composite UPDATE/CREATE
+          import does not: a record that takes the operation whose URI cannot be
+          rendered is counted as neither a success, an error nor an ignored
+          record, and no error is stored for it — the job completes as if the
+          record had never arrived, so a run without errors does not show that
+          the URI resolves. This is a known issue.
+
+          A preview does not show it reliably. On a composite import a record
+          that takes the operation listed first is answered with the input record
+          alone, no stages and no error; one that took the second failed in an
+          import preview for a field it lacks (`handlebars_template_parse_error`).
+          On a single-operation import it reports a field the record lacks
+          (`handlebars_template_parse_error`) and answers a path the record's
+          shape lacks with the input record alone. Live-verified 2026-12-05 in
+          real flow runs, import previews and flow step previews of an HTTP
+          import; not watched on other import types.
+        - |-
+          A run renders a URI without `record` when it does not recognize the
+          reference in its own text — a `record` read beside a brace in a quoted
+          argument, as in `{{{encodeURI (regexMatch record.name "[0-9]{4}")}}}`.
+          A single-operation import and a `blob: true` upload fail every
+          record: `Failed to generate request url from template: <URL>. Details:
+          Unable to read "<field>" from undefined.` A known issue; write
+          `[0-9][0-9][0-9][0-9]`. The `http` object's guidance lists the forms,
+          the composite case and `data` on a `blob: true` import.
         - |-
           ## WRONG FORMAT (DO NOT DO THIS):
           ```json
@@ -371,17 +482,17 @@ Http:
           // shape; do not emit it deliberately.
           "relativeURI": ["[\"/customers/{{{data.0.id}}}\",\"/customers\"]"]
           ```
-          ⚠️ On save the platform derives the connector pointer fields
-          (``_httpConnectorVersionId`` / ``_httpConnectorResourceId`` /
-          ``_httpConnectorEndpointIds``) from each ``relativeURI`` /
-          ``method`` pair that matches an endpoint of the connector the
-          connection is bound to (path parameters and query strings still
-          match); pointers you send for that connector are kept, pointers
-          from another connector are replaced, and a URI that matches
-          nothing leaves whatever you sent in place — nothing is unset
-          (verified 2026-09-21 on create, on PUT, and after a re-save). Keep
-          each entry equal to the endpoint you mean so the pointer and the
-          request agree. Get the URI shape right.
+          ⚠️ ``relativeURI`` is not checked against the connector pointer
+          fields (``_httpConnectorVersionId`` / ``_httpConnectorResourceId`` /
+          ``_httpConnectorEndpointIds``): pointers sent for the connection's
+          own connector API are stored whatever the URI says when their
+          endpoint has the entry's ``method``, so an update that moves an
+          entry to the path of another endpoint with that method and sends
+          the saved pointers back leaves the import linked to the previous
+          endpoint (verified 2026-12-05 on create and on PUT). Keep each
+          entry equal to the endpoint the pointers name so the pointer and
+          the request agree; ``_httpConnectorEndpointIds`` says when the
+          platform links an import on its own. Get the URI shape right.
         - |-
           On a GraphQL-form import (`formType` `graph_ql` / `assistant_graphql`) the form owns
           this field: it shows no relative-URI field and writes `["/"]` back on every save in the
@@ -489,7 +600,7 @@ Http:
           Also avoid wrapping a single post-mapped scalar field in ``jsonSerialize`` (e.g.
           ``{{{jsonSerialize record.<scalar>}}}``) — that pattern is brittle.
         - |-
-          In a JSON body, write a string value with double braces inside the quotes
+          In a body sent as ``json``, write a string value with double braces inside the quotes
           (``"{{record.name}}"``): double braces JSON-escape the value at run time, with no HTML
           escaping. Triple braces insert the raw text, so a value holding a double quote,
           backslash, newline or tab fails that record with 422 ``invalid_json`` before anything
@@ -502,9 +613,19 @@ Http:
           null field and for a null object. The Handlebars processor renders the unguarded null
           empty, so judge it by an import preview or a run.
         - |-
-          Every request context carries two data roots: ``data`` — the list of records in
-          the request, always present (Pattern B) — and ONE shape-specific root that follows
-          the record entering the step. An object record is ``record``; a GROUPED record (an
+          Every request context carries two data roots: ``data``, always present, and ONE
+          shape-specific root. On an import of records ``data`` is the list of records in
+          the request (Pattern B). On an import that uploads a file's bytes
+          (``blob: true``) ``data`` is the file's record itself, not a list: read
+          ``{{data.<field>}}`` or the bare field there, as the ``http`` object's guidance
+          describes -- the patterns below that loop over ``data`` are written for an
+          import of records. The shape-specific root follows the record
+          entering the step, bound only for a body whose own text holds a reference to it
+          that the platform recognizes (the ``http`` object's guidance lists the forms: a
+          ``record`` read beside a brace in a quoted argument, as in
+          ``{{regexReplace record.name "" "[{]"}}``, is rendered without ``record`` and the
+          record fails with ``Unable to read "replace" from undefined`` -- a known issue).
+          An object record is ``record``; a GROUPED record (an
           array of rows — a ``groupByFields`` export, file key columns, a NetSuite grouped
           saved search) is ``rows`` (``{{rows.0.<field>}}``, ``{{#each rows}}``,
           ``{{{jsonSerialize rows}}}``) and ``record.*`` is undefined on it; when
@@ -515,14 +636,18 @@ Http:
           Here an undefined path renders empty — and ``strictHandlebarEvaluation: true`` does
           not change that (live-verified 2026-09-24 in real flow runs: an undefined
           ``{{record.<field>}}`` in the body rendered empty and the record succeeded); in
-          ``relativeURI`` and ``headers[].value`` templates an undefined path always fails the
-          request — a wrong root there is a runtime failure, not a blank. Verify the body's
-          root against the record shape; no flag will catch it.
+          ``relativeURI`` and ``headers[].value`` templates an undefined path never renders
+          empty — a wrong root there is a runtime failure, not a blank (on a composite
+          UPDATE/CREATE import a relative URI that cannot be rendered is silent instead: the
+          record is dropped, with no error stored — a known issue described under
+          ``relativeURI``). Verify the body's root against the record shape; no flag will
+          catch it.
         - |-
           ## LEAVE UNDEFINED for the most common case
 
           When in doubt, leave this field undefined.  The platform sends
-          the post-mapped record as JSON automatically — the body template
+          the post-mapped record automatically — as JSON under ``json``, as
+          form fields under ``urlencoded`` — and the body template
           only adds value when there's something static around the record
           (a message envelope, signature wrap, batch header, etc.) that
           the mapper shouldn't have to know about.  If your template
@@ -532,6 +657,8 @@ Http:
           Leave undefined for:
           - REST APIs accepting JSON CRUD payloads (the destination
             already wants exactly the post-mapped record shape).
+          - Form-encoded APIs (``urlencoded``) whose form fields are the
+            mapped record's fields.
           - Any case where the destination wants the mapped record as-is.
 
           GraphQL destinations are different: the body is the stringified
@@ -567,12 +694,17 @@ Http:
             ``{"products": [{{{jsonSerialize record}}}]}``
 
           NEVER emit BARE ``{{{jsonSerialize record}}}`` with no wrapper.
-          The platform sends the post-mapped record as JSON automatically
-          when body is undefined; bare ``jsonSerialize record`` produces
+          The platform sends the post-mapped record automatically when
+          body is undefined (as JSON under ``json``, as form fields under
+          ``urlencoded``); bare ``jsonSerialize record`` produces
           identical wire output, so it is redundant config the user has
           to maintain for zero benefit.
 
           ### Pattern B — Batch / page wrapper around mapped records
+
+          For an import of records: on a ``blob: true`` upload ``data`` is
+          the file's record itself, not a list (the ``http`` object's
+          guidance).
 
           Wrap an envelope (header, version, marketplace, etc.) around
           a serialized batch.  The template root depends ONLY on
@@ -629,14 +761,16 @@ Http:
           If you find yourself wanting to reference a per-field
           post-mapped scalar wrapped in ``jsonSerialize``, your situation
           is almost certainly the "leave body undefined" case (the
-          destination just wants the mapped record as JSON) or Pattern C
+          destination just wants the mapped record) or Pattern C
           (use ``{{sku}}`` / ``{{quantity}}`` directly without
           ``jsonSerialize`` inside a per-message envelope).  To embed a
-          scalar in a JSON string literal, use double braces inside the
-          quotes (``"{{record.<field>}}"``) WITHOUT ``jsonSerialize``;
-          triple braces there fail on a quote, backslash, newline or tab
-          in the value. The anti-pattern is specifically the
-          ``jsonSerialize`` wrap.
+          scalar in a JSON string literal in a body sent as ``json``, use
+          double braces inside the quotes (``"{{record.<field>}}"``)
+          WITHOUT ``jsonSerialize``; triple braces there fail on a quote,
+          backslash, newline or tab in the value. In a body sent as
+          ``urlencoded`` write ``"{{{jsonEncode record.<field>}}}"``
+          instead (see the form-encoded section below). The anti-pattern
+          is specifically the ``jsonSerialize`` wrap.
         - |-
           ## Multipart/form-data uploads are a different body contract
 
@@ -663,6 +797,37 @@ Http:
             final multipart body and adds the boundary automatically at
             send time. That assembled body is not available in audit
             logs.
+        - |-
+          ## Form-encoded requests (``urlencoded``) take a JSON object
+
+          When the request media type is ``urlencoded`` (``requestMediaType``
+          here, or the connection's ``mediaType`` when this import sets none),
+          integrator.io renders this template, parses the result as JSON and
+          form-encodes it itself. Write the template string's text as a JSON
+          object whose members are the form fields — never the form string:
+
+          - ``{"metadata[escalated]": "true"}`` and
+            ``{"metadata": {"escalated": "true"}}`` both send
+            ``metadata%5Bescalated%5D=true``. An array member is sent with
+            indexed names (``{"ids": [1, 2]}`` sends the form fields
+            ``ids[0]=1`` and ``ids[1]=2``) and a ``null`` member with an
+            empty value.
+          - Text that is not JSON — a form string such as
+            ``metadata[escalated]=true``, percent-encoded or not, with or
+            without Handlebars — fails every record with 422 ``invalid_json``
+            ("An invalid JSON is sent in the request.body …") before any
+            request is sent.
+          - Leave the body undefined when the mappings already produce the
+            form fields: the mapped record's fields are sent form-encoded.
+          - Write a string value as ``"{{{jsonEncode record.name}}}"``. Double
+            braces HTML-escape the value in this body (``&`` is sent as
+            ``&amp;``, a double quote as ``&quot;``) and leave a backslash
+            raw, where it is read as a JSON escape (``\n`` becomes a line
+            break) or fails the record with ``invalid_json``; the
+            JSON-escaping they do under ``json`` does not apply here.
+          - To send a form string exactly as written, set ``requestMediaType``
+            to ``plaintext`` and add a ``Content-Type:
+            application/x-www-form-urlencoded`` header.
         - |-
           ## Hand-authored multipart bodies (multipart/related APIs)
 
@@ -706,8 +871,8 @@ Http:
     existingExtract:
       type: string
       description: |-
-        Field name or JSON path that drives the upsert decision for composite imports with both CREATE and UPDATE in requestType.
-        When the field has a value in the incoming record, the UPDATE operation's relativeURI and method are used; when it is empty or missing, the CREATE operation runs.
+        Name of the record field that drives the upsert decision for composite imports with both CREATE and UPDATE in requestType: the field's plain name (`product_id`), or its dotted path when the field is nested (`ids.shopify`) — never a path that starts with a record root or a row index.
+        When the field has a value in the incoming record (in the first row, when the record is a grouped list of rows), the UPDATE operation's relativeURI and method are used; when it is empty or missing, the CREATE operation runs.
         Must match a field populated by an upstream lookup or response mapping (e.g. a destination system ID like "shopifyCustomerId"); omit for single-operation imports.
       x-celigo-ai-guidance:
         - |-
@@ -719,6 +884,31 @@ Http:
             (and the corresponding ``relativeURI`` / ``method`` at the
             matching positional index).
           - If the field is empty or missing → use the CREATE operation.
+        - |-
+          ## Name the field plainly — a rooted or indexed path is never found
+
+          The value is a field name, not a Handlebars path and not a JSONPath, and
+          it is written the same way whatever the record's shape.  On a grouped
+          record (a list of rows) the runtime reads the field from the FIRST row:
+          ``"existingExtract": "product_id"`` takes UPDATE for a group whose first
+          row carries ``product_id`` and CREATE for a group whose first row lacks
+          it, even when a later row carries it.
+
+          A value that starts with a record root or a row index is found on no
+          record, so every record takes the CREATE operation, with no error — the
+          import creates each record it should have updated:
+
+          - on an object record: ``record.product_id``, ``data.0.product_id``,
+            ``$.product_id``
+          - on a grouped record: ``0.product_id``, ``[0].product_id``,
+            ``rows.0.product_id``, ``rows.[0].product_id``
+
+          The UPDATE ``relativeURI`` is the opposite case: it is a Handlebars
+          template and does take the record's root
+          (``{{{rows.[0].product_id}}}`` on a grouped record).  When an import
+          moves from object records to grouped records, change the URI's path and
+          leave this field as it is.  Live-verified 2026-12-05 in real flow runs
+          and in flow step previews that send.
         - |-
           The field must be populated by an upstream step (a prior lookup node,
           a response mapping from an earlier write,
@@ -822,6 +1012,15 @@ Http:
         when the record has no field to inspect and the existence check
         needs a per-record probe against the destination.
 
+        Name the field plainly, as ``existingExtract`` is named: the field's
+        plain name or, for a nested field, its dotted path (``customer.email``),
+        read from the first row when the record is a grouped list of rows.  A
+        value that starts with a record root or a row index (``$.id``,
+        ``record.id``, ``data.0.id``, ``0.id``, ``rows.0.id``) is found on no
+        record: with ``ignoreExisting`` every record is then sent, with
+        ``ignoreMissing`` every record is skipped.  Live-verified 2026-12-05
+        in flow step previews that send; not watched in a flow run.
+
         **Mutually exclusive with ``ignoreLookupName``**
 
         Set EXACTLY ONE of ``ignoreExtract`` / ``ignoreLookupName`` when
@@ -838,7 +1037,7 @@ Http:
       examples:
         - "id"
         - "shopifyCustomerId"
-        - "$.customer.email"
+        - "customer.email"
     endPointBodyLimit:
       type: integer
       description: |
@@ -859,6 +1058,17 @@ Http:
             x-celigo-agent:
               - handlebars
             x-celigo-handlebars-context: pre-mapped
+            x-celigo-ai-guidance:
+              - |-
+                A run renders a header value without the record's shape root when it does
+                not recognize the reference in the value's own text (the `http` object's
+                guidance lists the forms; a recognized reference in the URI does not serve
+                a header). A single-operation import and a `blob: true` upload then fail
+                every record with `Failed to generate request headers from template:
+                <value>. Details: Unable to read "<field>" from undefined.` On a composite
+                UPDATE/CREATE import a preview failed a record that took the operation
+                listed second the same way and answered a record that took the first with
+                the input record alone, no stages and no error. This is a known issue.
       description: |-
         Custom HTTP headers included with import requests; values can contain Handlebars expressions.
         Value templates render against the pre-mapped record (the original input before the Import's mapping step) — use `{{record.<field>}}` to reference fields as they appear in the upstream source.
@@ -1251,9 +1461,15 @@ Http:
             the lookup.  A ``lookupName`` that matches no entry in this
             array fails every record with ``Unable to find lookup in
             mapping configs - <name>``.
-          - **Handlebars expressions** — anywhere handlebars is
-            evaluated (relativeURI, headers, body), ``{{lookup "name"
-            value}}`` calls the lookup with ``value`` as input.
+          - **Handlebars expressions** — in the request fields the
+            import itself renders (relativeURI, headers, body),
+            ``{{lookup "name" value}}`` calls the lookup with ``value``
+            as input.  A mapping row's ``extract`` is not one of them:
+            written there as the row's value, the call leaves a
+            placeholder and the record fails; tested there by ``#if`` or
+            ``#compare``, it raises nothing and takes the same branch
+            for every record.  A row uses ``lookupName`` (see
+            ``mappings[].lookupName``).
           - **Top-level decider fields** — ``http.existingLookupName`` /
             ``http.ignoreLookupName`` set to ``"<name>"`` make a lookup
             drive the import's UPDATE-vs-CREATE (composite upsert) or
@@ -1269,7 +1485,7 @@ Http:
           ``http.lookups`` and mirrors it to the top level, overwriting a
           top-level copy that differs; a ``lookups`` array sent only at the
           top level is dropped with no error, on create and on PUT, and both
-          arrays read back null.  Write ``http.lookups`` on every save;
+          keys are absent on read-back.  Write ``http.lookups`` on every save;
           sending the same array at the top level too is harmless.
         - |-
           ## Static vs dynamic vs cached
@@ -1282,9 +1498,11 @@ Http:
             miss (``default``, or ``lookup_error`` under
             ``allowFailures: false``) instead of the looked-up value.
           - **Dynamic** — ``method`` + ``relativeURI`` (+ ``body``,
-            ``headers``, ``extract``).  Issues a live HTTP request per
+            ``extract``).  Issues a live HTTP request per
             lookup.  Adds one HTTP request per record at runtime — factor
-            this into flow design for high-volume syncs.
+            this into flow design for high-volume syncs.  The request
+            carries the import's ``http.headers`` (``useImportHeaders``);
+            an entry keeps no ``headers`` of its own.
           - **Cached** — ``_lookupCacheId`` + ``extract``.  Reads from a
             pre-populated LookupCache resource.
       items:
@@ -1294,9 +1512,9 @@ Http:
             type: string
             description: |
               Unique identifier for this lookup. Mapping fields reference it
-              via ``lookupName`` and Handlebars expressions reference it via
-              ``{{lookup.name}}``. Must be unique within this
-              resource's ``lookups`` array.
+              via ``lookupName`` and Handlebars expressions in the import's
+              request fields call it via ``{{lookup "name" value}}``. Must
+              be unique within this resource's ``lookups`` array.
           method:
             type: string
             enum:
@@ -1351,10 +1569,35 @@ Http:
                 value:
                   type: string
             description: |
-              Optional custom headers to attach to the lookup request.
-              Useful for endpoints that need a different Accept header or
-              an auxiliary auth token separate from the connection-level
-              headers.
+              Not kept: a save drops ``headers`` from a lookup entry and
+              returns no error, so a header set here is never sent. A
+              dynamic lookup's request carries the import's own
+              ``http.headers`` (see ``useImportHeaders``).
+            x-celigo-ai-guidance:
+              - >-
+                Put a header the lookup's endpoint needs on the import's
+                ``http.headers``, never here: the entry reads back without
+                ``headers`` and the lookup's request goes out without that
+                header, so the lookup misses.
+          useImportHeaders:
+            type: boolean
+            description: |
+              When true, a dynamic lookup's request is sent with the
+              import's ``http.headers``; when false, without them. A save
+              stores ``true`` on an entry that omits it.
+            x-celigo-ai-guidance:
+              - >-
+                Leave it out, or true, when the lookup's endpoint needs a
+                header, and put that header on the import's ``http.headers``:
+                a lookup entry keeps no headers of its own.
+              - >-
+                A lookup that calls NetSuite's SuiteQL endpoint
+                (``/services/rest/query/v1/suiteql``) needs ``Prefer: transient``
+                among the import's ``http.headers``. Without it NetSuite refuses
+                the lookup's request (400 ``INVALID_HEADER``) and the lookup
+                misses: with ``allowFailures: false`` the record fails
+                (``batch_lookup_evaluation_failed``); with ``allowFailures: true``
+                it is sent without the looked-up value.
           extract:
             type: string
             description: |

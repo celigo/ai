@@ -50,12 +50,16 @@ Lookups:
 
     Lookups can be referenced in:
 
-    1. **Field Mappings**: Direct use in field transformation configurations
+    1. **Field Mappings**: A mapping row names the lookup in its `lookupName`
 
-    2. **Handlebars Templates**: Use within templates with the syntax:
+    2. **Handlebars Templates**: Use within a template the step itself renders, such as
+       an HTTP import's request body, with the syntax:
        ```
        {{lookup 'lookupName' record.fieldName}}
        ```
+       A mapping row's `extract` is not such a template: on an HTTP import and in a
+       Transformation 2.0 rule, the call there wrote a placeholder instead of the
+       lookup's value.
 
     **Example usage**
 
@@ -87,8 +91,9 @@ Lookups:
         description: |
           Unique identifier for the lookup table within this configuration.
 
-          This name must be unique within the scope where the lookup is defined and is used to reference
-          the lookup in handlebars templates with the syntax {{lookup 'name' value}}.
+          This name must be unique within the scope where the lookup is defined. A mapping row
+          references the lookup with `lookupName`; a template the step itself renders references it
+          with the syntax {{lookup 'name' value}}.
 
           Choose descriptive names that indicate the transformation purpose, such as:
           - "countryCodeToName" for country code to full name conversion
@@ -145,7 +150,7 @@ Lookups:
           - Complex business logic lookup tables
 
           Format: 24-character hexadecimal string (MongoDB ObjectId)
-        format: objectid
+        format: objectId
         x-celigo-refModel: lookupcaches
         examples: ["60a2c4e6f321d800129a1a3c", "5f8d43a1b9e5a80011a35f2c"]
       extract:

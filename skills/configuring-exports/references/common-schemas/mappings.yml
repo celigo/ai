@@ -109,7 +109,24 @@ Mappings:
           Dates are represented as strings — use `string` for date fields and
           drive the parsing/formatting through the `extractDateFormat` /
           `generateDateFormat` / `extractDateTimezone` / `generateDateTimezone`
-          fields. There is no separate `date` enum value.
+          fields. There is no separate `date` enum value, so a **Date** choice
+          in the Mapper 2.0 or Transformation 2.0 editor has no stored form of
+          its own: the editors store such a field as `string`, and those four
+          fields are all that marks a date in a stored row. A `string` row
+          that holds none of them is stored exactly as an ordinary string
+          field, at any depth: nothing in it records that Date was chosen.
+          The editors show a stored `string` row as Date when it holds any
+          one of the four and as String when it holds none, whether the row
+          is top-level, inside an object, or inside the list of a `rows [ ]`
+          mapping (verified on an HTTP import's and a database import's
+          mappings and on an export's transformation; in Transformation 2.0
+          a top-level rule that holds only `extractDateFormat` or only
+          `generateDateTimezone` was not opened). So a field set to Date
+          with a destination (output) date format is stored with
+          `generateDateFormat` and reads Date when the editor is reopened;
+          set to Date with no date format, it is stored as a plain `string`
+          row and reads String (a save not made on a nested Transformation
+          2.0 rule).
 
           **Complex Types (require additional configuration)**
           - `object`: Creates a nested object from child mappings in the 'mappings' array, or
@@ -132,8 +149,9 @@ Mappings:
           nothing, with no error, and an `objectarray` row without `buildArrayHelper`
           or `hardCodedValue` is refused with 422 ("buildArrayHelper" or
           "hardCodedValue" must be present for object array datatype.). To copy a
-          source array through unchanged, use one entry that iterates it
-          (`buildArrayHelper: [{"extract": "$.items[*]"}]`).
+          source array's items through unchanged, use one entry that iterates it
+          (`buildArrayHelper: [{"extract": "$.items[*]"}]`); the entry's `extract`
+          says what an empty source array then becomes.
 
           IMPORTANT: The dataType controls which additional fields are relevant:
           - For date-like string fields: extractDateFormat, generateDateFormat, etc. become relevant
@@ -154,6 +172,20 @@ Mappings:
             refuses. Map numeric destination fields as `number`, which fails a
             record (`non_parsable_string`) only when the value holds letters or a
             thousands separator.
+          - |-
+            When someone reports that a field they set to Date reads String
+            (Text) again after Save, read the row from the saved resource, not
+            from an open editor. A `string` row with none of the four date
+            fields is the reason, on a top-level or a nested row: the stored
+            row records no Date choice, so there is nothing to show Date from
+            when the mapping is opened again — the save did not fail. A date
+            field's stored form is `string` plus the date fields it needs, so
+            offer to set them: a row saved with `generateDateFormat` reads
+            Date when the editor is reopened, top-level or nested.
+          - |-
+            `date` is not a value to write. An import save refuses it on a
+            top-level row (`enum`), and a mapper run refuses a row that holds
+            it, top-level or nested, with `mandatory_destination_datatype`.
         enum:
           - string
           - number
@@ -209,7 +241,12 @@ Mappings:
           - Evaluated by the AFE 2.0 handlebars template engine
           - Can include logic, formatting, and computation
           - Access input record fields with {{{record.fieldName}}} notation; a grouped
-            (array) record binds as `rows` instead — {{{rows.0.fieldName}}} / {{#each rows}}
+            (array) record binds as `rows` instead — {{{rows.0.fieldName}}} / {{#each rows}}.
+            On an import that is one-to-many over a path (`pathToMany`) whose child is an
+            array of rows, read a row by its index key (`0.fieldName` in place of
+            `rows.0.fieldName`): that import's mapping editor does not save a mapping that
+            holds a Handlebars source reading a `rows.` path (see `oneToMany`; verified on an
+            HTTP import, not watched on a lookup's or an AI agent's mappings)
           - Write a substitution that outputs a value with triple braces. Double braces
             HTML-escape what they output — a field and a helper's result alike: `O'Brien`
             is written as `O&#x27;Brien` and `A&B` as `A&amp;B`. Block tags (`{{#if}}`,
@@ -284,6 +321,15 @@ Mappings:
             extracts bind the array record as `rows` (`{{{rows.0.field}}}`),
             an object record as `record`. The reverse holds too: `$[*]` on
             an object record iterates the object's values, not rows.
+            One exception to the `rows` forms, verified on an HTTP import
+            and not watched on a lookup's or an AI agent's mappings: on an
+            import that is one-to-many over a path (`pathToMany`) whose
+            child is an array of rows, a mapping row reads a row by its
+            index key (`{{{0.field}}}` in place of `{{{rows.0.field}}}`)
+            and an `objectarray` helper's children read the row by itself
+            (`{{{field}}}` in place of `{{{rows.field}}}`) — that import's
+            mapping editor does not save a mapping whose Handlebars source
+            reads a `rows.` path (see `oneToMany`).
           - |-
             ## SIZE LIMIT
             The platform's import save validator caps this field at **1024
@@ -316,6 +362,14 @@ Mappings:
             expressions with triple braces (`{{{record.name}}}`, `{{{uppercase
             record.name}}}`) and a JSONPath extract (`$.name`) write the value
             unchanged. Transformation 2.0 rules behave the same.
+          - |-
+            ## NO `lookup` HELPER IN A ROW
+            Set the row's `lookupName` to get a lookup's value. On an HTTP
+            import, `{{{lookup "name" record.field}}}` in a row failed every
+            record that reached it (`AsyncHelpers#resolveId: cannot resolve
+            helper`) although the mapping preview succeeded; `lookupName`
+            has the forms that work. Handlebars' own form, `{{{lookup record
+            "field"}}}`, is the same helper there and failed the same way.
           - |-
             ## A STRING VALUE IN AN `object` ROW'S JSON TEMPLATE
             The rendered text is parsed as JSON, so a string value is written
@@ -461,6 +515,36 @@ Mappings:
           - **Readability**: Makes mappings more descriptive and self-documenting
 
           The specific lookup capabilities depend on the context where mappings are used.
+        x-celigo-ai-guidance:
+          - |-
+            This field is how a row gets a lookup's value; a `lookup` helper
+            call in the row's `extract` returned it on no step tried. On an
+            HTTP import's mapping and in a Transformation 2.0 rule of an HTTP
+            export, `{{{lookup "name" record.field}}}` wrote the placeholder
+            text `{$ASYNCID$…}` as the value. Both previews return that text
+            with `success: true`; at run time the HTTP import that holds the
+            row, or the one that receives the transformed record, fails every
+            record that reaches the call with `AsyncHelpers#resolveId: cannot
+            resolve helper`.
+          - |-
+            The same call as a tested value raises nothing and is wrong for
+            every record: on an HTTP import `{{#if (lookup "name"
+            record.field)}}` was true also for a key the lookup doesn't hold,
+            and `{{#compare (lookup "name" record.field) "==" "<its
+            value>"}}` never matched. `{{{lookup.name}}}` in a row is a path
+            of the record, not the step's lookup: there it wrote the record's
+            own `lookup.name` when the record had one and nothing otherwise.
+          - |-
+            When the key needs logic, `extract` may be an expression that
+            computes it. On an HTTP import this `extract` with `lookupName`
+            wrote the lookup's value for the computed key:
+            `{{#compare record.brand "===" "Madheke"}}Assouline{{else}}{{{record.brand}}}{{/compare}}`
+          - |-
+            A value for the keys the lookup doesn't hold is the lookup's own
+            `default` (with `allowFailures: true`), and a special case for one
+            key is one more entry of the lookup's `map`: both wrote the
+            expected value on an HTTP import with a plain `extract` and this
+            field, where a condition around a `lookup` call failed the record.
         examples: ["countryCodeToName", "statusMapping", "departmentCodes"]
       hardCodedValue:
         type: [string, 'null']
@@ -584,8 +668,21 @@ Mappings:
             Entry-level `extract` accepts an iterating array path
             (`$.items[*]`), `"$"` (the record root), or omission — a
             constructed entry (child `mappings` with the extract omitted or
-            `"$"`; the two spellings are equivalent) contributes exactly one
-            element, and entries append in order. On a grouped (array)
+            `"$"`; on an object record the two spellings are equivalent)
+            contributes exactly one element, and entries append in order. On
+            a grouped (array) record the two differ: with the extract omitted
+            the entry still contributes one element, built from the whole
+            record, while `"$"` contributes one element per row of the
+            record, each built from the whole record again (a child's
+            `$[*].field` holds every row's value joined by commas, `$.field`
+            reads nothing) — live-verified 2026-12-07 on the mapper
+            processor, and with `$[*].field` on a Snowflake import's runs. So adding `"$"` to a saved entry
+            that had no extract changes what a grouped record produces: keep
+            a saved entry's spelling unless asked to change it. An entry with no child
+            `mappings` also copies an array from its path without the `[*]`
+            (`$.items`); on an `objectarray` row that spelling is the one
+            that writes an empty source array as `[]` instead of leaving
+            the field out. On a grouped (array)
             record the record itself is the array to iterate: `"$[*]"`
             yields one `objectarray` element per row (children address the
             row as `$.field`), and `"$[*].field"` yields one primitive-array
@@ -671,10 +768,12 @@ Mappings:
           }
           ```
           Each constructed entry contributes exactly one element, in entry
-          order; writing the entry with `"extract": "$"` is equivalent to
-          omitting the extract (both anchor the element at the record root).
-          A fixed number of static elements is built from that many sibling
-          constructed entries.
+          order; on an object record, writing the entry with `"extract": "$"`
+          is equivalent to omitting the extract (both anchor the element at
+          the record root). On a grouped (array) record `"$"` contributes one
+          element per row of the record instead, each built from the whole
+          record. A fixed number of static elements is built from that many
+          sibling constructed entries.
 
           3. Extract AND Mappings (transform input arrays):
           ```json
@@ -708,10 +807,13 @@ Mappings:
           - An ITERATING entry's extract MUST be a JSON path that iterates an array:
             '$.items[*]' when the array is a field of an object record, or '$[*]'
             (objectarray) / '$[*].field' (primitive arrays) when the record itself is a
-            grouped array of rows. A CONSTRUCTED entry (child mappings building one
-            element) instead omits extract or sets it to exactly "$" — never rewrite "$"
-            into an indexed or comma-joined form ('$[0]', '$[0],$[0]'): those render the
-            entire destination array as null without raising a validation error
+            grouped array of rows. Only an entry with no child mappings also works without
+            the '[*]' (see the entry's `extract`). A CONSTRUCTED entry (child mappings building one
+            element from an object record) instead omits extract or sets it to exactly "$"; on a
+            grouped (array) record the two differ — an omitted extract builds that element once,
+            "$" once per row of the record. Never rewrite "$" into an indexed or comma-joined
+            form ('$[0]', '$[0],$[0]'): those render the entire destination array as null
+            without raising a validation error
           - Each array helper entry acts independently, potentially adding multiple elements
 
           The buildArrayHelper is the most complex part of the mappings system - always analyze the
@@ -729,18 +831,29 @@ Mappings:
 
                 For a CONSTRUCTED entry (child mappings building exactly one element from
                 record-root fields and constants), omit this field or set it to exactly "$" —
-                the two spellings are equivalent. Indexed or comma-joined forms ('$[0]',
-                '$[0],$[0]') are not valid at the entry level: the processor renders the
-                entire destination array as null without raising a validation error.
+                on an object record the two spellings are equivalent. On a grouped (array)
+                record they are not: with this field omitted the entry builds one element from
+                the whole record, with "$" it builds that element once per row of the record.
+                Indexed or comma-joined forms ('$[0]', '$[0],$[0]') are not valid at the entry
+                level: the processor renders the entire destination array as null without
+                raising a validation error.
 
                 The system creates special composite objects during processing to maintain
                 hierarchical relationships, allowing easy access to both the current array item
                 and its parent contexts.
 
-                An iterating entry keeps the `[*]`: `$.line_items` without it yields one empty
-                element per item, with no error. Child extracts drop the `[*]` but keep the
-                array's path (`$.line_items.sku`); `$.line_items[*].sku` maps nothing, and an
+                An entry with child `mappings` keeps the `[*]`: `$.line_items` without it yields
+                one empty element per item, with no error. Child extracts drop the `[*]` but keep
+                the array's path (`$.line_items.sku`); `$.line_items[*].sku` maps nothing, and an
                 element-relative `$.sku` reads the record root instead of the element.
+
+                An entry with no child `mappings` copies the source array's items as they are,
+                with or without the `[*]`. On an `objectarray` row the two spellings differ for
+                an empty source array: `$.line_items[*]` leaves the destination field out of the
+                output, `$.line_items` writes it as `[]`. A primitive-array row leaves the field
+                out for an empty source array under either spelling, and so does an entry with
+                child `mappings` that keeps the `[*]`. A source field that is absent leaves the
+                destination field out in each of these cases.
               examples: ["$.items[*]", "$.order.lineItems[*]", "$.parents[*].children[*]", "$"]
             name:
               type: string
@@ -937,11 +1050,18 @@ Mappings:
           Only `Active` rows run. `Draft` and `Inactive` rows keep their
           configuration, are saved with minimal validation, and are skipped at
           runtime and in preview; a non-Active parent skips its whole subtree
-          whatever its children say. Imports (on save and in the mapper processor)
-          and API response mappings reject a row missing this field (validation
-          error: "Mapping object must have status field present."); a Tool's
-          output mapping saves and runs one, which is why `required` doesn't
-          list it.
+          whatever its children say. Where the skip was probed — an import's
+          mappings, Transformation 2.0 rules and a Tool's output mapping — the
+          mapping raises no error or warning: its output lacks the field the
+          row writes, and what the step's destination then does is not the
+          mapping's to report (this field's guidance says what a Snowflake
+          import sent with the single top row of a `rows [ ]` structure not
+          `Active`). An API's response mapping is the exception: it writes
+          every row whatever its `status`. Imports (on save and in the mapper
+          processor) and API response mappings reject a row missing this field
+          (validation error: "Mapping object must have status field present.");
+          a Tool's output mapping saves and runs one, which is why `required`
+          doesn't list it.
         x-celigo-ai-guidance:
           - |-
             Emit `"Active"` for mappings that should run; `"Draft"` is also
@@ -956,13 +1076,89 @@ Mappings:
             remain under it — the save rejects an `Active` row under an
             `Inactive` parent (`[inactive_parent_active_child]` on `mappings`,
             no message text) and never cascades or promotes on its own; `Draft`
-            descendants are kept as they are, and a `Draft` parent does not gate
-            its children. The UI's Set inactive on a parent marks the parent and
-            every child `Inactive`. Re-enabling a child
+            descendants are kept as they are. A `Draft` parent is not refused
+            that way: the save accepts `Active` rows under it, and a run still
+            skips them with it. The UI's Set inactive on a parent marks the
+            parent and every child `Inactive`. Re-enabling a child
             means re-enabling its ancestors in the same payload. Edits that keep
             existing rows must carry their stored status forward — rewriting a
             `Draft` or `Inactive` row to `Active` turns a row the user parked
             back on.
+          - |-
+            When a destination did not receive a field this mapping holds,
+            read the saved `status` of that row and of each row above it
+            before looking for another cause. In an import's mappings,
+            Transformation 2.0 rules and a Tool's Output mapping, a row that
+            is not `Active` is left out and nothing reports it — live-verified
+            2026-12-05 on the mapper processor and a flow run through an HTTP
+            import, on the transform processor, and on a call of a Tool. An
+            API's response mapping wrote every row whatever its `status`, in
+            a test run and a real call the same day — there, look elsewhere.
+            Not probed, so nothing is claimed for them: an import's preview,
+            and the mapping rows of a lookup or of an AI agent.
+          - |-
+            A row that is not `Active` takes every row under it out of a run,
+            whatever their own `status`. On the single unnamed top-level
+            `objectarray` row of the `rows [ ]` structure that is the whole
+            mapping: the mapper returns an empty record for each record and
+            reports nothing. When a database import's records arrive
+            unmapped, as nulls or in the wrong columns, or a Snowflake bulk
+            load fails on its column count or at the end of a record that is
+            shorter than the table, read that row's `status` before any
+            other cause.
+          - |-
+            What a database import sends with that top row `Draft` and the
+            rows under it `Active` — live-verified 2026-12-07 on Snowflake,
+            into a table of text columns. With `rdbms.queryType` `bulk_load`
+            the source records were staged unmapped, with three outcomes.
+            Where every record held more fields than the table has columns,
+            every record failed with `Number of columns in file (5) does not
+            match that of the corresponding table (4)` and no row loaded.
+            Where a later page's records held fewer fields than the table
+            has columns, the load failed with `End of record reached while
+            expected to parse column` at the first row of that page and no
+            row loaded. Where the counts matched it reported no error and
+            loaded each value by position. With `bulk_insert` each record was written as
+            a row of nulls, with no error. With that row's `status` set to
+            `Active` and nothing else changed, the next runs loaded the
+            mapped rows. Other databases were not probed.
+          - |-
+            `Draft` does not always mean unfinished: the mapping editor sets
+            `Draft` or `Active` itself when it saves, and a known issue has it
+            save an object-array row as `Draft` although the saved row holds
+            its `generate` and a `buildArrayHelper` entry whose `extract` is
+            copied as-is (no child `mappings`). Such a row lacks nothing but
+            its status: do not send the user back to the editor for it — name
+            the row and, on their word, set its `status` to `Active` and leave
+            the rest of the row as saved. Rows of that shape set `Active`
+            that way stayed `Active` through later saves from the editor.
+            Read 2026-12-05 from the audit log of editor saves on steps that
+            call a Tool. Not watched, so nothing is claimed for them: what the
+            editor shows for such a row, and which of its actions would make
+            the saved row `Active`.
+          - |-
+            The editor saves the top row of an import's `rows [ ]` structure
+            as `Draft` while that row has child `mappings` and no entry
+            `extract` — also at a later save, after its `status` had been set
+            `Active` — and keeps it `Active` once its entry holds an
+            `extract`. Watched in the editor 2026-12-07 and 2026-12-09, and
+            read from the audit log of editor saves on database imports. That
+            is how the editor works, not a fault in the mapping: never give a
+            save from the editor as the fix for such a row. Saves of any
+            other row of that shape were not watched.
+          - |-
+            An entry `extract` on that top row is not a neutral change —
+            watched in the editor and live-verified on Snowflake, 2026-12-07
+            and 2026-12-09. On object records (the children read `$.field`)
+            `"$"` loaded the same rows as no `extract`, and `"$[*]"` wrote
+            rows of nulls with no error. On grouped records (the children
+            read `$[*].field`) no `extract` kept what the mapping loads:
+            `"$"` loaded a group's row once per row of the group; `"$[*]"` —
+            what the editor's source list writes there, leaving the children
+            as they are — wrote a row of nulls per row of the group with no
+            error, and with every child re-pointed to `$.field` loaded one
+            row per row of a group. So set the `status` alone, and add no
+            `extract` to such a row unless asked.
         enum:
           - Active
           - Draft

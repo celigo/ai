@@ -337,8 +337,17 @@ Webhook:
     token:
       type: string
       description: |-
-        Shared secret used when `verify` is `token` or `secret_url`. For `token` verification, the value found at `path` in each request must exactly match (case- and whitespace-sensitive) or the request is rejected with a 401. For `secret_url`, the token is embedded in the webhook URL to create a hard-to-guess endpoint — generate a random, high-entropy value and treat it as a sensitive credential.
+        Shared secret used when `verify` is `token` or `secret_url`. For `token` verification, the value found at `path` in each request must exactly match (case- and whitespace-sensitive) or the request is rejected with a 401. For `secret_url`, the token is embedded in the webhook URL to create a hard-to-guess endpoint — generate a random, high-entropy value and treat it as a sensitive credential. `GET /v1/exports/{_id}` carries it masked as `"******"`, not the saved value.
       x-celigo-ai-guidance:
+        - |-
+          ## READ-BACK
+
+          The saved token is not returned. A `custom` listener created with
+          `verify: secret_url` carried `"token": "******"` in its create response and in a
+          later `GET /v1/exports/{_id}`; one created with `verify: token` carried the same in
+          its `GET`. A read of a `secret_url` listener therefore does not give the full URL a
+          sender posts to (`/v1/exports/{_id}/{token}/data`): build that URL from a token
+          you already hold, never from the masked value.
         - |-
           ## FIELD BEHAVIOR
 
@@ -802,9 +811,10 @@ Webhook:
     successStatusCode:
       type: integer
       description: |-
-        HTTP status code returned to the caller after successful processing; must be a valid 2xx code. The default 204 returns no response body and causes `successBody` to be ignored — set 200 or 202 when the caller needs a response body or expects a specific code.
+        HTTP status code returned to the caller when Celigo accepts the request — before a flow run is created for it, so it confirms receipt, not that the flow processed the record; must be a valid 2xx code. The default 204 returns no response body and causes `successBody` to be ignored — set 200 or 202 when the caller needs a response body or expects a specific code.
       x-celigo-ai-guidance:
-        - Specifies the HTTP status code sent back to webhook callers after successful processing.
+        - Specifies the HTTP status code sent back to webhook callers when their request is accepted.
+        - The code is answered at once; the flow run for the request is created afterwards, when the request is taken from the queue used by the connection of the flow's first step — seconds later when that queue is empty, minutes later behind work queued there earlier. A caller's log of this code proves receipt only. Whether the record was processed is read from the flow's runs, never from this code.
         - |-
           ## FIELD BEHAVIOR
 
@@ -858,9 +868,10 @@ Webhook:
     successBody:
       type: string
       description: |-
-        Response body returned to the caller after successful processing; ignored when `successStatusCode` is 204. Content type is set by `successMediaType`, and the value can be static text or structured JSON/XML, including handlebars expressions for dynamic values.
+        Response body returned to the caller when Celigo accepts the request — before a flow run is created for it; ignored when `successStatusCode` is 204. Content type is set by `successMediaType`, and the value can be static text or structured JSON/XML, including handlebars expressions for dynamic values.
       x-celigo-ai-guidance:
-        - Specifies the HTTP response body sent back to webhook callers after successful processing.
+        - Specifies the HTTP response body sent back to webhook callers when their request is accepted.
+        - The body is answered at once, before the flow run for the request exists, so it cannot report what the flow did with the record. Use it to acknowledge receipt; do not promise a result of the flow's steps in it.
         - |-
           ## FIELD BEHAVIOR
 
