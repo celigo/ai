@@ -9,8 +9,9 @@ OAuth2:
       type: string
       description: |
         OAuth2 client secret. Stored encrypted; API responses return "******".
-        Re-send the "******" mask on update to keep it. Never omit it: an update
-        that sends oauth2 without clientSecret fails with 422 missing_required_field.
+        On update, send the real secret, never the "******" mask. Never omit it:
+        an update that sends oauth2 without clientSecret fails with 422
+        missing_required_field.
     scope:
       type: string
       description: Space-delimited scope string (e.g., "read write openid")
@@ -172,8 +173,8 @@ OAuth2:
       type: string
       description: |
         Password for password grant flow. Stored encrypted;
-        API responses return "******". Re-send the mask on update to keep it;
-        an omitted password is not kept.
+        API responses return "******". On update, send the real password, never
+        the mask; an omitted password is not kept.
     unencrypted:
       type: object
       description: |
@@ -183,5 +184,6 @@ OAuth2:
       type: object
       description: |
         Sensitive fields stored with AES-256 encryption, accessible via {{{iClient.fieldName}}}.
-        API responses return "******" for set values.
+        API responses return "******" for set values. On update, send every
+        value in plaintext, never the mask.
         Example: {"password": "<password>", "token": "<api-token>"}
