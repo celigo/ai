@@ -13,7 +13,7 @@ The commands for each step of How to Build a Settings Form, then How to Check a 
 - `set <id> settingsForm=file://form.json` replaces the whole `settingsForm`, so an `init` it doesn't carry is removed. `set <id> settingsForm.form=file://form.json` changes the form and keeps `init`.
 - `integrations set <id> 'flowGroupings[<n>].settingsForm=file://form.json'` and `'flowGroupings[<n>].settings.<key>=...'` edit one flow group with a GET, edit, PUT; `<n>` is the group's position in the integration's `flowGroupings`. `integrations set <id> flowGroupings=file://groups.json` PATCHes the whole array: send every group with its `_id`, `name`, `settings`, and `settingsForm`.
 - `<group> update <id> --file doc.json` PUTs exactly what you send: a document without `settingsForm` or `settings` erases them. Read the resource first.
-- **Connections and iClients:** `set` refuses both fields, because their reads mask secrets. Change them with a full update that sends every `******` back exactly as read, with `--force` -- see [configuring-connections > Writes](../../configuring-connections/references/cli.md#writes-set-and-update).
+- **Connections and iClients:** `set` refuses both fields, because their reads mask secrets. Change them with a full update that carries every secret in plaintext, never a `******` sent back and never a secret left out -- see [configuring-connections > Writes](../../configuring-connections/references/cli.md#writes-set-and-update).
 - **Integration Apps:** `integrations settings`, `refresh-settings-metadata`, and `persist-settings` work an app's settings, not a settings form -- see [managing-integrations > Integration Apps](../../managing-integrations/references/integration-apps.md).
 
 ## 1. Decide the scope
@@ -76,14 +76,15 @@ To change one field, set only its entry. `set` reads the resource, replaces that
 celigo flows set <flowId> settingsForm.form.fieldMap.warehouse=file://warehouse-field.json   # the field's entry: {"id": "warehouse", "type": "exportSelect", ...}
 ```
 
-A connection or an iClient takes a full update:
+A connection or an iClient takes a full update, which needs every stored secret in plaintext, so it is the user's to make ([configuring-connections > Credential Discipline](../../configuring-connections/SKILL.md#never-accept-or-echo-real-credentials-in-chat)):
 
 ```bash
 celigo connections get <connectionId> > connection.json
-# edit settingsForm and settings in connection.json; leave every ****** as read
-celigo connections update <connectionId> --file connection.json --force
+# edit settingsForm and settings in connection.json; put every secret in as its real value, no ****** left
+celigo connections update <connectionId> --file connection.json
 celigo iclients get <iClientId> > iclient.json
-celigo iclients update <iClientId> --file iclient.json --force
+# likewise: every secret in plaintext, no ****** left
+celigo iclients update <iClientId> --file iclient.json
 ```
 
 ## 9. Read the values in steps

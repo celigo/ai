@@ -15,7 +15,7 @@ The tool calls for each step of How to Build a Settings Form, then How to Check 
 - `upsert_<type>` without an `_id` creates the resource; with an `_id` it replaces the whole document. Read the resource first, change `settingsForm` and `settings` in it, and send the complete document back. A body without `settingsForm` or `settings` erases them, and a `settingsForm` without `init` removes the init script.
 - `patch_flow` changes only the paths the platform's flow patch allows (`/name`, `/description`, `/disabled`, `/logging/debugUntil`, `/logging/mode`, `/runPageGeneratorsInParallel`, `/aiDescription`, `/schedule`, `/timezone`): a patch of `/settings` or `/settingsForm` is refused with 422. Use `upsert_flow`.
 - No other resource has a patch tool, so every form change on an integration, a flow group, an export, an import, a connection, or an iClient is a full upsert.
-- **Connections** carry masked secrets: `upsert_connection` with an `_id` takes the complete document with every `******` left as read, and `force: true`. **iClients** take every secret field as read (no `force`). See [configuring-connections > Writes](../../configuring-connections/references/mcp.md#writes) before updating either.
+- **Connections and iClients** carry masked secrets: `upsert_connection` or `upsert_iclient` with an `_id` takes the complete document with every secret in plaintext, never a `******` sent back and never a secret left out, which makes it the user's change. Never pass `force: true` to get a mask through, and check the body yourself before either call. See [configuring-connections > Writes](../../configuring-connections/references/mcp.md#writes) before updating either.
 
 ## 1. Decide the scope
 
@@ -55,8 +55,8 @@ Then set `settingsForm.init` to `{ _scriptId: "<scriptId>", function: "initForm"
 upsert_flow({ _id: "<flowId>", body: <the complete flow, with settingsForm and settings> })
 upsert_integration({ _id: "<integrationId>", body: <the complete integration; a group's form and values in its flowGroupings[] entry> })
 upsert_export({ _id: "<exportId>", body: <the complete export> })            // likewise upsert_import
-upsert_connection({ _id: "<connectionId>", force: true, body: <the complete connection, every ****** left exactly as read> })
-upsert_iclient({ _id: "<iClientId>", body: <the complete iClient, secret fields as read> })
+upsert_connection({ _id: "<connectionId>", body: <the complete connection, every secret in plaintext, no ****** left> })
+upsert_iclient({ _id: "<iClientId>", body: <the complete iClient, every secret in plaintext, no ****** left> })
 ```
 
 Leave out the read-only fields a read returns (`_id` goes in the tool's own argument, not the body; `lastModified`, `createdAt`). Send every `flowGroupings[]` entry back with its `_id` -- an entry without one is a new group.

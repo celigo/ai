@@ -94,7 +94,7 @@ When testing, always create flows with `disabled: true` and verify before enabli
 ## Important rules to surface in any recommendation
 
 - **`adaptorType` is case-sensitive.** Use `HTTPExport`, not `httpExport`. Use `NetSuiteDistributedImport`, not `netsuitedistributedimport`.
-- **PUT erases omitted fields.** When updating resources, always GET first, modify, then PUT the complete object. `upsert_<type>` with an `_id` is that PUT, so send the complete object.
+- **PUT erases omitted fields.** When updating resources, always GET first, modify, then PUT the complete object. `upsert_<type>` with an `_id` is that PUT, so send the complete object. A read returns stored secrets as `******`: on a resource that holds secrets, re-enter each one in plaintext and never send the mask back.
 - **Schedule is 6-field cron with seconds.** Format: `"? */5 * * * *"`. The first field is always `?`.
 - **Connections are named after the system, not the operation.** `Shopify - my-store` is correct; `Shopify - Customer Upsert` is not, because connections are shared across resources.
 - **Check the tool list before promising an action.** Which tools you can call depends on the signed-in user's role (writes need administrator or manage access) and on how the server is configured: a deployment with `ENABLED_PHASES=1` lists no configuration writes (`upsert_*`, `patch_flow`, `delete_resource`), though it still runs flows and triages errors. If a tool you need isn't listed, say so and name the CLI or UI path instead; don't ask the user to change server settings.

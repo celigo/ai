@@ -112,7 +112,7 @@ Before creating exports, imports, or connections, retrieve field schemas:
 ## Important Rules
 
 - **`adaptorType` is case-sensitive.** Use `HTTPExport`, not `httpExport`. Use `NetSuiteDistributedImport`, not `netsuitedistributedimport`.
-- **PUT erases omitted fields.** `upsert_*` with `_id` is a full-document replace. Always fetch first (`list_*` with `_id`), modify, then upsert the complete object.
+- **PUT erases omitted fields.** `upsert_*` with `_id` is a full-document replace. Always fetch first (`list_*` with `_id`), modify, then upsert the complete object. A fetch returns stored secrets as `******`: on a resource that holds secrets, re-enter each one in plaintext and never send the mask back.
 - **Create flows with `disabled: true`.** An enabled flow with a schedule runs immediately. Enable only after verification.
 - **Schedule is 6-field cron with seconds.** Format: `"? */5 * * * *"`. The first field is always `?`.
 - **Each environment is separate.** Production, a sandbox and any other environment each hold their own resources and are reached with their own credential; never set the deprecated `sandbox` field to move or classify a resource.
