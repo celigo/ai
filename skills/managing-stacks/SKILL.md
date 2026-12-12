@@ -74,7 +74,7 @@ Every stack needs `name` and `type`. `framework` is `twoDotZero` (the only suppo
 
 - `awsRegion` is an enum (e.g. `us-east-1`, `us-west-2`, `eu-west-1`, `eu-central-1`, `ap-southeast-1`, ...).
 - `functionName` accepts a Lambda function name or full ARN.
-- Both secrets (`systemToken`, `secretAccessKey`) are masked as `******` in responses; an update sends them back that way (Gotcha 5).
+- Both secrets (`systemToken`, `secretAccessKey`) are masked as `******` in responses; an update never sends a mask back (Gotcha 5).
 
 ### Referencing a Stack (`_stackId`)
 
@@ -173,7 +173,7 @@ celigo stacks dependencies <id>    # the live list, including wrapper connection
 celigo stacks list
 celigo stacks get <id>
 celigo stacks create < stack.json
-celigo stacks update <id> --file stack.json --force   # the GET body, masks left as read (Gotcha 5)
+celigo stacks update <id> --file stack.json   # the GET body, no ****** left: lambda secretAccessKey in plaintext, server systemToken left out (Gotcha 5)
 celigo stacks delete <id> [-y]
 
 # Token and dependents (the token is server stacks only)
@@ -200,7 +200,7 @@ celigo account search "<keyword>"
 - [ ] `lambda`: `awsRegion`, `functionName`, and AWS keys supplied; IAM user has `lambda:InvokeFunction`.
 - [ ] No secret pasted into chat or a tracked file; AWS `secretAccessKey` entered via the UI or a local, untracked file only.
 - [ ] The consuming hook (`_stackId` on the export/import hook) or wrapper connection (`wrapper._stackId`, with `wrapper.pingFunction` set) actually points at this stack.
-- [ ] An update sends the stack as read, masks included (`celigo stacks update <id> --file stack.json --force`), never with `secretAccessKey` left out.
+- [ ] An update carries no `******` (`celigo stacks update <id> --file stack.json`, no `--force`): a lambda stack's `secretAccessKey` in plaintext from a local, untracked file, never left out; a server stack's `systemToken` left out.
 - [ ] Dependents verified so you know exactly what runs on the stack.
 
 ## Gotchas
@@ -209,8 +209,8 @@ celigo account search "<keyword>"
 2. **Most accounts don't need one.** Hooks run on Celigo's hosted JavaScript runtime by default. Only escalate to a stack on a real trigger.
 3. **The server `systemToken` is auto-generated -- you don't set it.** Retrieve it with `celigo stacks token <id>` (or the UI), store it as `INTEGRATOR_EXTENSION_SYSTEM_TOKEN` on your server, and rotate with `celigo stacks rotate-token <id>` when needed.
 4. **Never paste secrets into chat.** Both the `systemToken` and the AWS `secretAccessKey` are secrets returned masked as `******`. A secret pasted into a logged conversation is compromised -- rotate it (recycle the system token, or rotate the AWS key) and re-enter it via the UI.
-5. **An update sends the secrets back as their masks.** A GET returns `lambda.secretAccessKey` and `server.systemToken` as `******`. On a PUT the mask keeps the stored AWS secret, and leaving `secretAccessKey` out is refused (422 `secretAccessKey is not provided for the stack of type lambda.`). `server.systemToken` is ignored whatever the body holds, so only `rotate-token` changes it. To change the AWS secret, send the new value from a local, untracked file.
-6. **PUT clears omitted optional fields.** Updating a stack replaces it: for example, omitting `framework` on update clears a previously set value. GET the stack, modify, then PUT the full object: `celigo stacks update <id> --file stack.json --force`. The CLI's mask check refuses that body without `--force`, and `celigo stacks set` refuses every stack, since both types come back masked.
+5. **An update never sends the secrets back as their masks.** A GET returns `lambda.secretAccessKey` and `server.systemToken` as `******`. Never send `******` as a `secretAccessKey` or rely on it to keep the stored AWS secret, and don't leave it out either: that is refused (422 `secretAccessKey is not provided for the stack of type lambda.`). Every lambda stack update carries the real secret, from a local, untracked file. A PUT ignores an omitted `server.systemToken`, so leave it out; only `rotate-token` changes it.
+6. **PUT clears omitted optional fields.** Updating a stack replaces it: for example, omitting `framework` on update clears a previously set value. GET the stack, modify, handle the secrets as in Gotcha 5, then PUT the full object: `celigo stacks update <id> --file stack.json`. If the CLI refuses the body because it still carries a `******`, replace the mask as Gotcha 5 says; never pass `--force` to get a mask through. `celigo stacks set` refuses every stack, since both types come back masked.
 7. **`twoDotZero` is the only supported framework version.** There is no other valid value.
 8. **`lambda` needs `lambda:InvokeFunction`.** The IAM user must be allowed to invoke the function, `functionName` (name or ARN) must exist in the specified `awsRegion`, and `language` must match the deployed function.
 9. **Stack != on-premise agent.** Don't create a stack to reach a private database -- that's connectivity, which is an on-premise agent's job. A stack is compute for *your code*.
@@ -225,8 +225,8 @@ celigo account search "<keyword>"
 | `422` `missing_required_field` on create | `type: server` without `server.hostURI`, or `type: lambda` missing `accessKeyId` / `secretAccessKey` / `awsRegion` / `functionName` | Provide the full config block for the chosen `type`; the error's `field` names the missing path |
 | `422` dependency-conflict on delete | Hooks or wrapper connections still reference the stack via `_stackId` | Repoint or remove the dependents first; list them with `celigo stacks dependencies <id>` |
 | Hook or wrapper still runs on Celigo's runtime | `_stackId` not set on the hook definition, or `wrapper._stackId` not set on the wrapper connection | Set `_stackId` on the hook (export/import) or `wrapper._stackId` on the connection |
-| `422` `secretAccessKey is not provided for the stack of type lambda.` on update | The PUT left the AWS secret out | Send the stack as read, with `secretAccessKey` still `******` (the mask keeps the stored secret), or a new value |
-| `Refusing to update stack ...: payload contains masked credential values`, or `Cannot set ... on a stack via 'set'` | The CLI checks for masks before it sends anything | Send the GET body with `celigo stacks update <id> --file stack.json --force`; the masks keep the stored secrets (Gotcha 5) |
+| `422` `secretAccessKey is not provided for the stack of type lambda.` on update | The PUT left the AWS secret out | Send the stack with the real `secretAccessKey`, from a local, untracked file, never a `******` in its place |
+| `Refusing to update stack ...: payload contains masked credential values`, or `Cannot set ... on a stack via 'set'` | The CLI checks for masks before it sends anything | Don't pass `--force`: put the real `secretAccessKey` in place of its mask (lambda) or leave `systemToken` out (server), then `celigo stacks update <id> --file stack.json` (Gotcha 5) |
 | Both the script's and the stack's dependencies list the same step | The hook was saved with both `_scriptId` and `_stackId` | Update the step again with the hook naming only `_stackId` and the stack's `function` |
 | `404` "Stack of type server not found." on systemToken | Requested a system token for a `lambda` stack (or wrong ID) | System tokens exist only for `server` stacks; verify the `_id` and `type` |
 | Server calls fail / `401` from your server | Your server isn't validating the current `systemToken`, or the token was rotated | Fetch the current token with `celigo stacks token <id>` and set `INTEGRATOR_EXTENSION_SYSTEM_TOKEN` |
