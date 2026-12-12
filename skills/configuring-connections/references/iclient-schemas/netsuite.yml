@@ -11,10 +11,12 @@ NetSuite:
       description: |
         NetSuite consumer key from the integration record.
         Stored encrypted; API responses return "******".
-        On update, send the real value, never the "******" mask, and never leave it out to keep it.
+        On update, send the real value in plaintext, never the "******" mask.
+        Leaving it out of a PUT keeps the stored value.
     consumerSecret:
       type: string
       description: |
         NetSuite consumer secret from the integration record.
         Stored encrypted; API responses return "******".
-        On update, send the real value, never the "******" mask, and never leave it out to keep it.
+        On update, send the real value in plaintext, never the "******" mask.
+        Leaving it out of a PUT keeps the stored value.
