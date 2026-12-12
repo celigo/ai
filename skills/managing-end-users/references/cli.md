@@ -90,7 +90,8 @@ Add, edit or remove sets in the server document with a full round trip, keeping 
 
 ```bash
 celigo mcp-servers get <serverId> > server.json
-# edit permissionSets in server.json -- keep each existing set's _id
+# edit permissionSets in server.json -- keep each existing set's _id;
+# re-enter any oauth.clientSecret in plaintext, never the ****** the get returned
 celigo mcp-servers update <serverId> < server.json
 ```
 
