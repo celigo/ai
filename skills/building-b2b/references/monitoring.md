@@ -31,10 +31,12 @@ The query (`POST /v1/ediTransactions/query`) applies only:
 celigo edi-transactions list --modified-gte 2026-10-01T00:00:00Z --modified-lte 2026-10-21T23:59:59Z --limit 1000
 celigo edi-transactions list --document-number "PO-4500*" --limit 100           # 3+ characters before the *
 celigo edi-transactions list --file-type EDIFACT --direction Inbound --document-type ORDERS
-celigo edi-transactions list --jq '[.[] | select(.faStatus == "rejected")]'      # there is no --fa-status flag
+celigo edi-transactions list --fa-status rejected
 ```
 
-The CLI sends a 30-day window by default and returns one page. It applies `--direction`, `--document-type` and `--integration` to that page and warns on stderr when more records exist; it has no page token, so narrow the window or raise `--limit`. It has no flag for `faStatus` or the sender and receiver IDs.
+The CLI sends a 30-day window by default and returns one page. It applies `--direction`, `--document-type` and `--integration` to that page. When more transactions exist, stderr prints the next page's token: pass it as `--page-token` (a token keeps the sort it was issued under). `--fa-status` (comma-separated) and the searches `--sender`, `--receiver` and, on TRADACOMS, `--file-control-number` go to the query, one search per query.
+
+`--modified-gte` and `--modified-lte` take a `YYYY-MM-DD` date, an ISO-8601 timestamp (such as `2026-03-01T08:30:00Z`) or epoch milliseconds. A date alone is the start of that day in UTC for `--modified-gte` and, from CLI 2026.12.3, its end for `--modified-lte` (before, it was the start, which left out the last day), so `--modified-gte 2026-03-01 --modified-lte 2026-03-01` is all of March 1. Other forms (a date with slashes or in words, an RFC 2822 date, a year and month alone) are refused before any request.
 
 `list_edi_transactions` takes `fileType`, `documentNumber`, `startDate` / `endDate` (ISO-8601 or epoch milliseconds; the last 30 days by default), `limit` (100 by default) and `cursor` (the previous `nextCursor`), and returns `{ ediTransactions, hasMore, nextCursor }`. It passes `direction`, `documentType` and `_integrationId` to the query unapplied, so filter the rows it returns, and it has no `faStatus` or sender/receiver parameter. With `_id` it scans the log for that one record without the 30-day default: also pass the record's `fileType` and a `startDate` before its `lastModified`.
 
@@ -75,8 +77,10 @@ Through MCP, `update_edi_fa_status` with the same body.
 ## Exporting the Log
 
 ```bash
-celigo edi-transactions export --file-type X12 --start <epoch-ms> --end <epoch-ms>
+celigo edi-transactions export --file-type X12 --start <when> --end <when>
 ```
+
+`--start` and `--end` take a date (`2026-03-01`), an ISO-8601 timestamp or epoch milliseconds; a date alone is the start of that day in UTC for `--start` and its end for `--end` (CLI 2026.12.3).
 
 It prints `{url}`, a CSV of the window that stays valid for 15 minutes. Without `--start` / `--end` it covers the last 24 hours, and `--end` needs `--start`. X12 and EDIFACT are separate logs with different columns. A window that matches more records than the server allows fails with `exceeded_max_ediTransactions`: narrow it.
 

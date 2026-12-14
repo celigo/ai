@@ -253,7 +253,7 @@ The full reference -- every query rule, acknowledgements and AS2 receipts, the f
 
 B2B Manager tracks every EDI document processed. Key transaction fields: `documentType`, `documentNumber`, `direction` (Inbound/Outbound), `faStatus` (`inProgress` / `notApplicable` / `notReceived` / `accepted` / `acceptedWithErrors` / `rejected` / `failed`), `mdnStatus` (`received` / `sent`, AS2 only), `controlNumber`, `s3Key`/`_flowJobId` (the document's raw file), `faS3Key`/`_faFlowJobId` (the partner's acknowledgement file; see [Downloading EDI Files](#downloading-edi-files)). Records and their files expire after the account's data retention period (30 to 180 days; a record's restarts whenever it changes), so an old document may no longer be there.
 
-The transaction query filters server-side only on `fileType` (X12 unless you ask for EDIFACT), one search field (`documentNumber`, or the sender or receiver id: `interchangeSenderId` / `interchangeReceiverId` for X12, `unbSenderId` / `unbReceiverId` for EDIFACT), `faStatus` (an array) and the `lastModified` window. `direction`, `documentType` and `_integrationId` are accepted but ignored, so filter on them yourself and keep paging (the response's `pageToken`) before concluding nothing matched. Called directly, the API searches only the last 24 hours when you omit the window (the CLI sends 30 days); search values need 3+ characters besides the `*`, are matched in upper case, ignore ISA padding and allow one trailing `*` (a search with it takes a `limit` of 100 at most). The CLI applies `--direction`, `--document-type` and `--integration` to the one page it fetches and warns when more exist: narrow the window or raise `--limit` (up to 1000).
+The transaction query filters server-side only on `fileType` (X12 unless you ask for EDIFACT), one search field (`documentNumber`, or the sender or receiver id: `interchangeSenderId` / `interchangeReceiverId` for X12, `unbSenderId` / `unbReceiverId` for EDIFACT), `faStatus` (an array) and the `lastModified` window. `direction`, `documentType` and `_integrationId` are accepted but ignored, so filter on them yourself and keep paging (the response's `pageToken`) before concluding nothing matched. Called directly, the API searches only the last 24 hours when you omit the window (the CLI sends 30 days); search values need 3+ characters besides the `*`, are matched in upper case, ignore ISA padding and allow one trailing `*` (a search with it takes a `limit` of 100 at most). The CLI applies `--direction`, `--document-type` and `--integration` to the one page it fetches; when more exist, stderr prints the next page's token: read that page with `--page-token`, or narrow the window. A date alone as `--modified-lte` is the end of that day in UTC (from CLI 2026.12.3), so `--modified-gte 2026-03-01 --modified-lte 2026-03-01` is all of March 1.
 
 ```bash
 celigo edi-transactions list
@@ -341,11 +341,15 @@ celigo edi-transactions list --modified-gte <iso> --modified-lte <iso>   # lastM
 celigo edi-transactions list --limit <n>
 celigo edi-transactions list --document-number <number>                   # 3+ characters; a trailing * caps --limit at 100
 celigo edi-transactions list --direction Outbound --document-type 810     # applied to the one page fetched
+celigo edi-transactions list --fa-status rejected,failed                  # sent to the query; comma-separated
+celigo edi-transactions list --page-token <token>                         # the next page: the token stderr printed
 celigo edi-transactions fa-detail <id> [--file-type EDIFACT]              # why the partner rejected it (rejected transactions only; X12 by default)
 celigo edi-transactions mdn-detail <id>                                   # the AS2 receipt
 celigo edi-transactions update-fa-status --file body.json                 # sets accepted/rejected by hand; read back after
 celigo edi-transactions download-file <documentNumber> --document-type 850
-celigo edi-transactions export --start <epoch-ms> --end <epoch-ms>        # CSV URL, valid 15 minutes; last 24 hours by default
+celigo edi-transactions export --start <when> --end <when>                # a date, a timestamp or epoch ms; CSV URL, valid 15 minutes; last 24 hours by default
+celigo edi-label-templates list [--name <names>]                          # BarTender (.btw) label templates (CLI 2026.12.3)
+celigo edi-label-templates download <name> [-o <file>] [--force]
 ```
 
 ### Downloading EDI Files
