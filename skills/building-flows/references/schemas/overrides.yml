@@ -189,16 +189,16 @@ Overrides:
             properties:
               dateField:
                 type: string
-                description: Overrides the delta date field on the abstract flow's export — the record timestamp field(s) compared against the flow's checkpoint, `{{lastExportDateTime}}`, to identify changed records. Accepts a single field or multiple comma-separated fields.
+                description: Overrides the delta date field on the abstract flow's export — the record timestamp field(s) compared against the export's checkpoint, `{{lastExportDateTime}}`, to identify changed records. Accepts a single field or multiple comma-separated fields.
               dateFormat:
                 type: string
                 description: Overrides the moment.js format string applied to the delta cutoff timestamp; ISO 8601 is used when unset.
               startDate:
                 type: string
-                description: Overrides the abstract flow's export `delta.startDate` -- the lower bound of the first run, and of every run until one completes having exported records; later runs start from the flow's checkpoint.
+                description: Overrides the abstract flow's export `delta.startDate` -- the lower bound of the export's first run in the flow; later runs start from the export's checkpoint.
               lagOffset:
                 type: integer
-                description: Overrides the abstract flow's export `delta.lagOffset` -- milliseconds taken off both ends of a delta window once the flow has a checkpoint, so records reach a run that much later. While the value stays the same, windows don't overlap; raising it re-reads the added span once, and lowering it skips the removed span. Never negative (once the flow has a checkpoint, that moves the window into the future and skips records).
+                description: Overrides the abstract flow's export `delta.lagOffset` -- milliseconds taken off both ends of a delta window once the export has a checkpoint, so records reach a run that much later. While the value stays the same, windows don't overlap; raising it re-reads the added span once, and lowering it skips the removed span. Never negative (once the export has a checkpoint, that moves the window into the future and skips records).
               endDateField:
                 type: string
                 description: Overrides the record timestamp field used as the upper bound of the delta window on the abstract flow's export.
@@ -252,10 +252,10 @@ Overrides:
                 description: Salt used to encrypt the corresponding webhook password.
               successStatusCode:
                 type: integer
-                description: Overrides the HTTP status code returned to the webhook caller after successful processing.
+                description: Overrides the HTTP status code returned to the webhook caller when its request is accepted.
               successBody:
                 type: string
-                description: Overrides the response body returned to the webhook caller after successful processing; ignored when the status code is 204.
+                description: Overrides the response body returned to the webhook caller when its request is accepted; ignored when the status code is 204.
               successMediaType:
                 type: string
                 description: Overrides the Content-Type of successful webhook responses; must match the format of the success body.

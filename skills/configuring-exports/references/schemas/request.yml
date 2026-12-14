@@ -76,10 +76,11 @@ Request:
     if: { properties: { adaptorType: { const: FTPExport } }, required: [adaptorType] }
     then: { required: [ftp] }
     else:
-      # AS2 listeners require `file` (parse settings), not `as2` — POST with only `file`
-      # returns 201, and typical AS2 exports have no `as2` object at all.
-      # Exception: webhook-mode AS2 listeners (`type: webhook`) receive raw payloads and
-      # carry no file parse settings, so they are not required to carry `file`.
+      # AS2 exports require `file` (parse settings), not `as2` — POST with only `file`
+      # returns 201 (saved with `type: webhook`), and typical AS2 exports have no `as2`
+      # object at all. Sent with `type: webhook`, an AS2 export also saves without `file`
+      # (the form's blob mode sends `as2.blob: true` and no `file`), so `file` is not
+      # required there; an AS2 export that parses carries `file` and `type: webhook` together.
       if: { properties: { adaptorType: { const: AS2Export } }, required: [adaptorType] }
       then:
         if:

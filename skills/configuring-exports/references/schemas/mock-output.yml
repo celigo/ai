@@ -61,9 +61,10 @@ MockOutput:
     - Configure downstream flow steps without waiting for real data
     - Simulate various data scenarios
 
-    Where it is substituted, the records stand in for the RAW parsed response: the export's own
-    `transform` and output `filter` still run on top of them, so downstream steps — and a
-    lookup's results mapping — see the transformed, filtered records, not the shape stored here.
+    In a test run and a page-processor preview, the records stand in for the RAW parsed
+    response: the export's own `transform` and output `filter` still run on top of them, so
+    downstream steps — and a lookup's results mapping — see the transformed, filtered records,
+    not the shape stored here.
 
     In a flow test run of an HTTP export with a saved mock (live probe, 2026-10-21), the export
     still listed `request` and `response` stages: `request` held the request the export composes,
@@ -71,11 +72,30 @@ MockOutput:
     recorded it as a 200. Read those stages as the substituted mock, not as a live call.
 
     `POST /v1/exports/preview` reads the `mockOutput` in its request body, not the saved one. For
-    an export the preview supports (an HTTP export, for example), a body that carries it (as an
-    export read back with GET does) returns that snapshot as a lone `parse` stage without calling
-    the source; remove `mockOutput` from the body to preview live records. A body mock with an
-    empty or missing `page_of_records` still skips the source and returns 200 with empty `data`
-    and an empty `parse` stage.
+    an export the preview supports (an HTTP export, for example), a body that carries a
+    `mockOutput` other than `null` or `""` (as an export read back with GET can) is answered
+    from the mock, in a lone `parse` stage, without calling the source; remove `mockOutput` from
+    the body to preview live records. On an HTTP export not in file mode, that answer held only
+    the first record of a three-record mock — with `test.limit: 4`,
+    with no `test` object, and with `type: test` — and the `transform`, the output `filter` and
+    the `preSavePage` hook the body also carried were not run on it (live, 2026-12-09). On an
+    HTTP export in file mode (`http.type: file`) with `file.type: csv`, `file.output: records`
+    and no `sampleData`, that answer held only the first record too (live, 2026-12-09), and
+    whether the `transform`, the output `filter` and the `preSavePage` hook run on it is not
+    documented; with `file.output` set to `metadata` or omitted, how the preview handles a body
+    mock is not documented. On an FTP export with `file.type: csv`, `file.output: records` and
+    no `sampleData`, that answer held only the first record of a two-record mock — with no
+    `test` object and with `test.limit: 20` (live, 2026-12-08). On an HTTP export not in file
+    mode, a `mockOutput` of `null` or `""` counts as none: the preview read the source, with the
+    `request`, `raw` and `parse` stages of a live read (live, 2026-12-09). On an
+    FTP export or an HTTP export in file mode with `file.output: records`, and on an FTP export with
+    `file.type: csv` and `file.output` set to `metadata` or omitted, remove a non-empty
+    `sampleData` too before a preview meant to read the source: text there keeps the source
+    from being read (with `records` or the output omitted, it is parsed and returned as the
+    records). In any other case of an FTP or file-mode HTTP export, such as a blob export,
+    whether a `sampleData` keeps the source from being read is not documented. A body mock with
+    an empty or missing `page_of_records` still skips the source and returns 200 with empty
+    `data` and an empty `parse` stage.
 
     **Limitations**
 
@@ -88,11 +108,14 @@ MockOutput:
     before `transform` / `filter`) or entered manually.
   x-celigo-ai-guidance:
     - |-
-      Store the RAW parsed response records here, never transformed ones — the platform runs
-      the export's `transform` and `filter` on the mock exactly as on live data, and a
-      pre-transformed mock would be transformed twice. When you read `mockOutput` to learn
-      what a lookup returns, apply the transform first; a results mapping authored against
-      the stored shape walks paths that do not exist at runtime.
+      Store the RAW parsed response records here, never transformed ones — in a test run and a
+      page-processor preview the platform runs the export's `transform` and `filter` on the mock
+      exactly as on live data, and a pre-transformed mock would be transformed twice.
+      `POST /v1/exports/preview` did not run them on the body mock of an HTTP export not in file
+      mode (see Usage).
+      When you read `mockOutput` to learn what a lookup returns, apply the transform first; a
+      results mapping authored against the stored shape walks paths that do not exist at
+      runtime.
     - |-
       A saved mockOutput is read in a test run (flow, API or Tool) and in a page-processor
       preview, there for the flow's source export and for a lookup upstream of the previewed

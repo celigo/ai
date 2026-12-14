@@ -67,12 +67,16 @@ FlowBase:
         weekly, or any cron pattern — Celigo assigns the exact start minute within it
         (kept as written or moved, as below), and scheduled runs start at the stored
         minute, as soon as possible after it when the platform is busy. Today a
-        minute field of 0, 15, 30 or 45, a list made only of those minutes, a range that
-        starts at minute 0, or a `*/N` step with N above 5 is stored 5 minutes later —
-        `? 0 6 ? * *` as `? 5 6 ? * *`, `? 0,15,30,45 * ? * *` as `? 5,20,35,50 * ? * *`,
-        `? 0-10 * ? * *` as `? 5-15 * ? * *`, and `? */15 * ? * *` as
-        `? 5-59/15 * ? * *` — while other minute fields (`? */5 * * * *`) are kept as sent
-        and the other fields never change (live-verified 2026-10-22). The assigned minute
+        minute field of 0, 15, 30 or 45, or a list made only of those minutes, is stored
+        5 minutes later — `? 0 6 ? * *` as `? 5 6 ? * *`, `? 0,15,30,45 * ? * *` as
+        `? 5,20,35,50 * ? * *`; a minute range that starts before minute 5 is moved to
+        start at minute 5, and its end moves by the same number of minutes, up to
+        minute 59 — `? 0-10 * ? * *` as `? 5-15 * ? * *`, `? 1-20 * ? * *` as
+        `? 5-24 * ? * *`, `? 4-10 * ? * *` as `? 5-11 * ? * *`, `? 0-59 * ? * *` as
+        `? 5-59 * ? * *`; and a `*/N` step with N above 5 is stored as `5-59/N` —
+        `? */15 * ? * *` as `? 5-59/15 * ? * *` — while other minute fields
+        (`? */5 * * * *`) are kept as sent and the other fields never change
+        (live-verified 2026-12-02). The assigned minute
         is the platform's current policy, not a contract — Celigo may assign different
         minutes as it rebalances start times — so the stored `schedule`, what POST, PUT
         and PATCH return and later reads show, is the only source of the minute a flow
@@ -127,7 +131,11 @@ FlowBase:
           `POST /v1/flows/{_id}/run`, which queues an on-demand run (409
           `job_already_queued` while an instance is already queued or running). Do
           not assemble a minute list or another expression shape to force a
-          particular minute.
+          particular minute, and say that a cron expression of the user's own is
+          stored under the same rule: `? 0 23 ? * *` is kept as `? 5 23 ? * *`, and
+          a step in the minute field does not bring the hour back —
+          `? */5 23 * * *` is stored as sent and was observed to start a run at
+          23:00, 23:05, 23:10 and 23:15, not once at 23:00.
         - |-
           Wildcard/step/range forms (`? */5 * * * *`, `? 10-59/30 * * * *`) are
           valid and the scheduler runs them — never claim an existing schedule's
@@ -260,6 +268,23 @@ FlowBase:
         or running is dropped, not queued, so several completions in quick succession start it
         once, and a flow listed here cannot be deleted while this flow still references it
         (422 `dependencies_not_deleted`).
+      x-celigo-ai-guidance:
+        - |-
+          Read a flow before listing it here. A create and an update each stored a list naming
+          a flow that is disabled, that has page generators and nothing after them (no page
+          processor, no router), that has page processors and no page generator, that has
+          neither, and whose only page generator is a webhook listener. Whether the save stores
+          a list naming a flow of another shape was not probed.
+        - |-
+          When a run requested with `POST /v1/flows/{_id}/run` completed, none of those five
+          was started, while a flow listed after them that has a page generator and a page
+          processor was: each listed flow is tried on its own. A scheduled run that completed
+          did the same with the two it listed, a flow with page generators and nothing after
+          them and a flow with both; other shapes of listed flow were not probed.
+        - |-
+          As a known issue, none of the five left anything to read: no job was created for it,
+          and the run that completed carried nothing about it. When a next flow did not start,
+          read that flow's own document before anything else.
       items:
         type: string
         format: objectId

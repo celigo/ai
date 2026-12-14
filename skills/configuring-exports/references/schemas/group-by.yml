@@ -30,9 +30,16 @@ GroupBy:
       search groups through `netsuite.skipGrouping` (the UI's *Group rows*), keyed on the
       record's internal id.
     - |-
-      In `POST /v1/exports/preview` the grouped records are the `group` stage that follows
-      `parse` (mirrored in top-level `data`); the `parse` stage still holds the ungrouped
-      rows, so read `group` when it is present.
+      In `POST /v1/exports/preview` without a `mockOutput`, a non-empty top-level
+      `groupByFields` (with no `file.groupByFields`) put the grouped records in a `group` stage
+      right after `parse`, and `parse` held the rows ungrouped, on a live read of JSON that
+      returned records by an HTTP export not in file mode, and on csv text with data rows in
+      `sampleData` on a file-mode HTTP or AS2 export with `file.output: records` and on a Data
+      loader without `file.output`. Without a `mockOutput`, with csv or json text with data rows
+      in `sampleData` on an FTP, file-mode HTTP or AS2 export with `file.output: records` or a
+      Data loader without `file.output`, a non-empty `file.groupByFields` (with no top-level
+      `groupByFields`) added no `group` stage, and `parse` held the groups. Read `group` when it
+      is present.
     - |-
       Never set this on a webhook listener to keep a request's rows together —
       the listener pages the request's records at ``pageSize`` FIRST and then

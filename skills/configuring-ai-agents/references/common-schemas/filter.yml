@@ -161,6 +161,15 @@ Filter:
             - `"or"`: At least one condition must be true
             - `"not"`: Negates the condition
 
+            `and` and `or` always evaluate their first two operands. A third or later
+            operand is evaluated only while the result is still open: it is skipped once an
+            earlier operand of an `and` is false, or an earlier operand of an `or` is true.
+            So a test that can fail a record (an `epochtime` of text that isn't a date, a
+            Handlebars helper that needs its argument) is guarded by the test before it only
+            as a third or later operand:
+            `["and", ["notempty", ["string", ["extract", "when"]]], ["greaterthan", ["epochtime", ["extract", "when"]], 0]]`
+            still fails a record whose `when` is an empty string.
+
             **Field Access and Type Conversion**
             - `"extract"`: Access a field from the item by name
             - `"settings"`: Access a custom setting from the flow, flow step, or integration configuration
@@ -181,6 +190,35 @@ Filter:
               "Field operation extract must be called by a Type Conversion Operation but was called
               by <operator>", both when an import's filter is saved and by
               `POST /v1/processors/filter`
+
+            **A field the record doesn't carry**
+
+            A rule that reads a missing or null field through a type conversion raises no
+            error. The test alone decides whether the record is kept:
+            - `empty` matches it and `notempty` doesn't.
+            - `equals` doesn't match it against any value, including `""`, `0` and `false`,
+              and `notequals` does. Two missing or null fields read through the same type
+              conversion are equal to each other: between them `equals` matches and
+              `notequals` doesn't.
+            - `contains`, `startswith` and `endswith` read it as an empty string, on either
+              side of the test: they don't match it against a non-empty value, they match
+              it against `""` or another missing or null field, and every value contains,
+              starts with and ends with it. `doesnotcontain`, `notstartswith`,
+              `notendswith` and a `not` around the test give the opposite result.
+            - Under `number` and `epochtime` it counts as 0 in `greaterthan`, `lessthan`,
+              `greaterthanequals` and `lessthanequals`, and under `number` in arithmetic,
+              so a `lessthan` test against a positive number or a date after
+              1970-01-01T00:00:00Z matches a record without the field. The divisor of
+              `divide` is the exception: 5 divided by the missing field is greater than
+              1e300 and equal to itself, and `["divide", 5, 0]` is neither.
+            - `matches` tests it as the text `null`.
+
+            So a filter on a field that no record carries fails nothing: `notempty`, and
+            `equals` or `contains` against a non-empty value, skip every record; `empty`,
+            and `notequals` or `doesnotcontain` against one, keep every record. A
+            Handlebars operand whose helper needs its argument, such as
+            `"{{jsonSerialize record.flag}}"`, fails such a record instead (see Handlebars
+            operands below).
 
             **Using `settings` to access configuration values:**
             - Retrieves values from the integration's configuration settings
@@ -217,12 +255,14 @@ Filter:
               fail it with "Invalid date. Cannot convert given string or number to date
               time.", followed by `; record=` and the record as JSON: in a run that record fails (`FILTER_EVALUATION_FAILED`, source
               `output_filter` on an export), and `POST /v1/processors/filter` and an
-              export preview refuse the whole call with 422. `and` and `or` evaluate
-              every operand, so a `notempty` test beside it doesn't prevent the failure.
-              A missing or null field doesn't match.
+              export preview refuse the whole call with 422. A `notempty` test beside it
+              in a two-operand `and` doesn't prevent the failure (see Logical Operators).
+              A missing or null field doesn't fail: it is compared as described above.
             - `datetime`, `date` and `timestamp` are not type conversions: 422
               "Invalid operation: <name>."
-            - `number` reads a missing or empty field as 0.
+            - `number` reads an empty string as 0. A missing or null field is not 0 to
+              `equals`: `["equals", ["number", ["extract", "qty"]], 0]` matches `""` and
+              doesn't match a record without `qty`.
 
             **Handlebars operands**
             - An operand can also be a string holding exactly one Handlebars expression, such as
@@ -241,6 +281,24 @@ Filter:
               last 7 days.
             - An unknown helper fails the rule with 422 "Failed to evaluate handlebars
               expression".
+            - A double-brace operand renders HTML-escaped: `&`, `<`, `>`, `"`, `'`, `=` and
+              the backtick in a field value or a helper's output become entities (`&amp;`,
+              `&lt;`, `&gt;`, `&quot;`, `&#x27;`, `&#x3D;`, `&#x60;`), so
+              `["equals", "{{record.name}}", "A&B"]` never matches a record whose `name` is
+              `A&B` and raises no error. `/`, `\` and accented letters are not escaped. A
+              triple-brace operand (`"{{{record.name}}}"`) renders the raw value, and
+              `["string", ["extract", "name"]]` compares it raw.
+            - A helper that needs its argument fails on a record that lacks the field.
+              `"{{jsonSerialize record.flag}}"` on a record without `flag` fails that record
+              with `HANDLEBARS_EVALUATION_ERROR`
+              `Failed to evaluate handlebars expression "{{jsonSerialize record.flag}}": handlebars Helper {{jsonSerialize}} expects an argument [left operand, index 1]`
+              (source `import_filter` on an import; the other records are still processed), and
+              `POST /v1/processors/filter` and an import or export preview refuse the whole
+              call with 422. The processor refuses `substring`, `regexMatch`, `regexReplace`,
+              `regexSearch`, `dateAdd` and `hash` on a missing field the same way.
+              A test beside the helper doesn't prevent the failure while the helper is one of
+              the first two operands of its `and` or `or` (see Logical Operators). A plain
+              `"{{record.flag}}"` renders empty instead.
 
             Choose the type conversion that matches the comparison — `number` for numeric
             comparisons, `epochtime` for dates, `string` for text. For example:
@@ -394,6 +452,21 @@ Filter:
             - |-
               To test whether a field has a value, use `notempty` on the wrapped extract, not a
               `matches` pattern: a record without the field matches `.*\S.*`.
+            - |-
+              For a field some records may not carry, use a type-converted `extract`
+              (`["equals", ["boolean", ["extract", "flag"]], true]`) when a record without it
+              should be skipped: the record is skipped with no error. A helper that needs its
+              argument (`"{{jsonSerialize record.flag}}"`) fails that record with
+              `HANDLEBARS_EVALUATION_ERROR` instead, so use it only when the record should stop
+              as an error. On a field no record carries, the first form skips every record with
+              no error and the second fails every record: check the field name against a real
+              record first.
+            - |-
+              To compare text that can hold `&`, `<`, `>`, a quote, an apostrophe, `=` or a
+              backtick, use `["string", ["extract", "name"]]` or a triple-brace operand: a
+              double-brace operand renders them as HTML entities, so an `equals` test
+              against the raw text doesn't match a value that holds one, and no error is
+              raised.
           items:
             oneOf:
               - title: String

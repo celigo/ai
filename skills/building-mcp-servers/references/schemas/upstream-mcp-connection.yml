@@ -81,9 +81,32 @@ UpstreamMcpConnection:
         When true, a proxied call from a Celigo end user runs on that user's own credentials for
         `_connectionId` instead of the shared connection. Accepted only on a server that uses
         Celigo OAuth (`oauth.useCeligoOauth: true`); otherwise the save fails with 422
-        `mcp_upstream_end_user_auth_requires_celigo_oauth`. A PUT whose row omits it keeps the
-        stored value — only an explicit `false` clears it — and PATCH does not reach it. A row
-        last saved before the field existed omits it.
+        `mcp_upstream_end_user_auth_requires_celigo_oauth`. The attached connection must
+        authenticate with a token or with OAuth on the authorization code grant, and carry
+        nothing of its own that could authenticate the call instead: no header named
+        `Authorization` or named like its token header, no user info in its server URL, and,
+        when its token is not sent in a header, no headers and no query string in that URL.
+        Any other connection fails with 422 `mcp_upstream_end_user_auth_unsupported`. Both
+        rules are checked on every save while the row or one of its tools carries the flag,
+        so turning Celigo OAuth off on such a server, or saving it after the connection
+        gained such a header, fails the same way. A PUT whose row omits it keeps the stored
+        value — only an explicit `false` clears it — and PATCH does not reach it. A row last
+        saved before the field existed omits it.
+      x-celigo-ai-guidance:
+        - |-
+          Before sending true here or on a tool row, read the server and the connection:
+          the server needs oauth.useCeligoOauth true, and the connection needs token auth,
+          or oauth auth on the authorization code grant, with no header named
+          Authorization or named like mcp.http.auth.token.headerName and no user info in
+          mcp.serverURL; when mcp.http.auth.token.location is set and is not "header" it
+          must also have no headers and no query string in mcp.serverURL. The 422
+          "mcp_upstream_end_user_auth_unsupported" carries one message for every
+          connection rule, so read the connection to find the rule it broke.
+        - |-
+          The save does not check a token connection's endUserProvidedFields: true is
+          accepted with 200 while "mcp.http.auth.token.token" is not listed there, and
+          PATCH /v1/connections/{_id} with a replace of /endUserProvidedFields lists it
+          (204).
       examples: [false]
     name:
       type: string
@@ -253,9 +276,13 @@ UpstreamToolItem:
         requiresEndUserCredentials:
           type: boolean
           description: |-
-            When true or false, overrides the attachment's `requiresEndUserCredentials`
-            for this tool; unset inherits it. No default, so unset stays distinct from
-            `false`. A PUT whose row omits it keeps the stored value.
+            When true, this tool requires the calling end user's own credentials while the
+            attachment's `requiresEndUserCredentials` is off; the attachment's other tools
+            stay on the shared connection. The attachment's flag applies to every tool of
+            the attachment, and the integrator.io form offers no per-tool setting while it
+            is on. No default, so unset stays distinct from `false`. A PUT whose row omits
+            it keeps the stored value and an explicit `false` clears it. Setting it to true
+            is refused with the same two 422s as the attachment's flag.
           examples: [true]
 
 UpstreamResourceItem:

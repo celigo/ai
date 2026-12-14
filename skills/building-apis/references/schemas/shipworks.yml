@@ -8,12 +8,17 @@ Shipworks:
       examples: ["shipworks_user"]
     password:
       type: string
-      description: ShipWorks password. Masked as `"******"` in GET responses.
-      examples: ["******"]
+      description: >-
+        ShipWorks password. Masked as `"******"` in GET responses. For security reasons, always
+        re-enter this field in plaintext on every `PUT` request — echoing `"******"` does not
+        preserve the stored password; it overwrites it with the literal string `"******"` and
+        breaks authentication.
+      examples: ["s3cr3t-p4ssw0rd"]
       x-celigo-ai-guidance:
         - |-
-          When retrieving, this will be masked as "******" if a password is set.
-          When creating/updating, provide the actual password value.
+          When retrieving, this will be masked as `"******"` if a password is set.
+          When creating or updating (PUT), always provide the actual plaintext password — never
+          echo `"******"` (it overwrites the stored password with the literal string `"******"`).
   required:
     - username
     - password

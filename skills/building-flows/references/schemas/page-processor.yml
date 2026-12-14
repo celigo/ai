@@ -105,12 +105,17 @@ PageProcessor:
             `options.responseData` (the step's per-record results, in the same order) and returns
             `postResponseMapData`, same length. What an entry holds depends on the step and on
             the record's outcome. Import step: the entry of a record that was written carries the
-            `statusCode` and the destination's reply, and no `errors`. Lookup step, where no entry
-            has a `statusCode`: the entry of a record the lookup returned records for carries them
-            in `data`, with an empty `errors` array; the entry of a record the lookup returned
-            nothing for carries an empty `data` and an empty `errors`; the entry of a record the
-            lookup's `inputFilter` skipped carries an empty `data`, an empty `errors` and
-            `ignored: true`. A record the step failed is in neither array unless
+            `statusCode` and the destination's reply, and no error (`errors` absent or an empty
+            array). Lookup step, where no entry has a `statusCode`: the entry of a record the
+            lookup returned records for carries them in `data`, and the entry of a record the
+            lookup returned nothing for carries an empty `data`. In both, `errors` is an array,
+            empty unless the lookup's request was refused first and answered when the platform
+            sent it again: then it holds that refusal marked `resolved: true`, and the run
+            counts no error, open or resolved, for the lookup (seen on Celigo APIs connections
+            for both entries, and on a Celigo File storage connection for a lookup that
+            returned a record; a known issue, described in the guidance). The entry of a
+            record the lookup's `inputFilter` skipped carries an empty `data`, an empty
+            `errors` and `ignored: true`. A record the step failed is in neither array unless
             `proceedOnFailure` is true. Then it is included. On an import step it carries the
             fields its response mapping extracted from the failure envelope (`statusCode` 422 and
             `errors`; `id` only when the id path resolves on the destination's reply), and its
@@ -120,8 +125,14 @@ PageProcessor:
             `recordId`. An error this hook raises is stored at
             retry stage `post_response_mapping`: a retry runs the hook again on the saved record
             (as response mapping left it) and the step's stored reply, without repeating the
-            lookup or the destination request. On a step that has no connection of its own, this
-            hook makes later steps fail in the page-processor preview (a known issue,
+            lookup or the destination request. On an HTTP import step of a flow — the one case
+            run (live, 2026-12-05) — the hook could not fail, skip or drop one record: an
+            exception it threw failed every record of the page with the one thrown message
+            (`script_error`, source `post_response_map_hook`), a return of another length failed
+            every record of the page with `invalid_extension_response`, and errors retried
+            together were handed to the hook as one page. Not run: this hook on a lookup step,
+            and on a step of an API or a Tool. On a step that has no connection of its
+            own, this hook makes later steps fail in the page-processor preview (a known issue,
             described in the guidance).
           x-celigo-ai-guidance:
             - |-
@@ -142,8 +153,58 @@ PageProcessor:
               held the returned and the skipped record in both arrays and nothing for the failed
               one. So a hook on a lookup step that lets a record through only when its entry's
               `statusCode` is 2xx reads `undefined` and stops every record. Read the entry
-              instead: `errors` not empty is a failed lookup, `ignored` true a skipped one, an
-              empty `data` no match.
+              instead: an entry with no `data`, or with an error that is not marked
+              `resolved: true`, is a failed lookup (the next item says what a resolved error
+              is), `ignored` true a skipped one, an empty `data` no match.
+            - |-
+              On a Celigo APIs connection (`assistant: integratorceligoapi`) and on a Celigo
+              File storage connection (`assistant: celigofilestorage`), an HTTP lookup whose
+              request was refused first and answered when the platform sent it again kept the
+              refusal in its entry: `errors` held it, marked `resolved: true`, beside what the
+              lookup returned in `data`. Requests through such connections have been seen
+              refused once that way — HTTP 401, then sent again and answered — which is a known
+              issue.
+              Verified live 2026-12-04 in flow runs of an HTTP lookup with this hook on a Celigo
+              APIs connection. In the four runs whose lookup request was refused first, the
+              entry held `data` (the lookup's record), the bookkeeping members of any returned
+              record, and `errors` with one object: `code` 401 (a number), `source`
+              "application", `message` the refusal's body (`{"message":"Unauthorized"}` in two
+              runs, `{"message":"Bearer Authentication Failed"}` in two), `resolved` true,
+              `stage` "apiCall", `classification` "connection", `adaptorError` true,
+              `occurredAt`, `groupId`, `recordId` and `timeTaken`; the record carried its
+              response-mapped field, and the run counted no error for the step. In the two runs
+              whose lookup request was answered on its first attempt, the entry's `errors` was
+              `[]`.
+              Verified live 2026-12-05 in further flow runs of an HTTP lookup with this hook. On
+              a Celigo File storage connection, the entry of a lookup refused first held `data`
+              (the lookup's record) and `errors` with one object of the same eleven members,
+              its `message` `{"message":"Unauthorized"}` and `resolved` true. On a Celigo APIs
+              connection, in one run each: the entry of a lookup refused first that then found
+              no match held `data` `[]` and `errors` with one such object; the entry of a lookup
+              refused first whose second attempt failed (HTTP 404, `proceedOnFailure: true`)
+              held only `errors` and `recordId`, and `errors` held the failure alone — one
+              object of `code` 404, `message` and `source` "application", with no `resolved`
+              member — and nothing of the refused first attempt; and a record field that the
+              step's response mapping filled from `errors` held an array with the same object
+              as the entry's, `resolved: true` included. In the three of these runs whose
+              lookup was answered — the File storage run, the run that found no match and the
+              run with the mapped field — the lookup's job counted no error and no resolved
+              error (`numError` 0, `numResolved` 0), and the step listed neither an open nor a
+              resolved error.
+              So a hook that stops or skips a record whenever its entry's `errors` is not
+              empty stops each record whose lookup was refused first, although the lookup
+              was answered. Read the entry in the previous item's order instead. It is a
+              failed lookup when it has no `data` or holds an error that is not marked
+              `resolved: true`:
+              `!Array.isArray(entry.data) || (entry.errors || []).some(e => e.resolved !== true)`.
+              Otherwise `ignored` true is a skipped record, an empty `data` no match, and a
+              non-empty `data` the lookup's records, whether or not `errors` holds resolved
+              errors beside them.
+              One run of an HTTP import on a Celigo APIs connection, the import carrying a
+              `postSubmit` hook as well: its request was refused first too, and the written
+              record's entry held `statusCode` 200, `id`, `_json`, `_headers`, `recordId` and an
+              empty `errors` array in this hook. Not run: a lookup step of an API or a Tool, and
+              a refusal recovered on any other connection.
             - |-
               Verified live 2026-11-14 in flow runs of an HTTP import, three records with one
               answered 404: with `proceedOnFailure` unset, both arrays held the two written
@@ -172,6 +233,31 @@ PageProcessor:
               no new request, and after the retry data was edited the retry passed the hook and
               reached the next import; the same day a `preSavePage` error and a `successPath`
               error on that lookup were each retried with a new lookup request and a fresh reply.
+            - |-
+              Seen on an HTTP import step of a flow; not run on a lookup step, or on a step of
+              an API or a Tool. A check that must stop one record and let the rest of its page
+              continue is not written in this hook: a `throw` here stops the whole page, and the
+              number of errors it leaves is the size of the page, not the number of records the
+              check fails. Fail
+              the record where one record can fail, and name it in the message by a field that
+              identifies it, never by its position in the page: the `preMap` hook of the import
+              that would write it (`{ errors: [{ code, message }] }` for that record's element),
+              the source export's `preSavePage` (the record in `newErrorsAndRetryData`), or, for a
+              check on what a lookup returned, the lookup's own `preSavePage` or `successPath`
+              (the previous item).
+              Verified live 2026-12-05 in flow runs with this hook on an HTTP import step. A hook
+              that threw inside its loop for one record of a page of six left six open errors on
+              the step, one per record, each `script_error`, source `post_response_map_hook`, with
+              the one thrown message ("Error: Ship method is missing for page record 4"), at retry
+              stage `post_response_mapping`; no record reached the next step. A hook that returned
+              three of a page's four records left four open errors, each
+              `invalid_extension_response` ("Extension result doesn't contain the same number of
+              elements as the request object. Expected 4, got 3. Extension returned statusCode
+              200"). The thrown hook's errors retried: one record the check passes, alone, passed
+              the hook and went on to the next step; one such record together with the record
+              the hook throws at both failed again, under new error ids, the message now quoting
+              that record's position in the retried pair ("page record 2"); three records the
+              check passes, together, all passed.
             - |-
               Known issue, until the fix is released: on a step that has no
               `_connectionId` — a step that calls a Tool (`ToolImport`), or an AI agent or

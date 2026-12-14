@@ -599,14 +599,16 @@ IClientBase:
         clientSecret:
           type: string
           description: |-
-            OAuth 2.0 client secret. Returned masked as `"******"`; re-send that mask
-            on update to keep the stored secret. Required whenever `oauth2` is sent, on
-            create and update: omitting it or sending an empty string fails with 422
-            `missing_required_field` rather than clearing the secret.
+            OAuth 2.0 client secret. Returned masked as `"******"` in responses. For
+            security reasons, always re-enter this field in plaintext on every `PUT`
+            request; do not echo the masked `"******"` value from a `GET` response.
+            Required whenever `oauth2` is sent, on create and update: omitting it or
+            sending an empty string fails with 422 `missing_required_field` rather than
+            clearing the secret.
           x-celigo-ai-guidance:
             - |-
-              Send the plain secret to set or replace it. To keep the stored secret on a
-              PUT, send "******" (the masked value GET returns). Never omit clientSecret
+              For security reasons, always obtain and re-enter the plaintext secret on every
+              PUT request; do not echo `"******"` from a GET response. Never omit clientSecret
               while sending other oauth2 fields: create and update both fail with 422
               missing_required_field on oauth2.clientSecret.
             - |-
@@ -1114,29 +1116,43 @@ IClientBase:
             subdomains removed) of the OAuth URLs this client's credentials are
             sent to: the access token, authorization, and revoke URLs. Before an
             OAuth request leaves integrator.io, the target URL's registrable
-            domain must appear here; a full hostname never matches.
+            domain must appear here; a hostname that is a subdomain of it does
+            not match.
           examples:
             - ["domain.com"]
             - ["domain.com", "domain1.com", "domain2.com"]
             - ["microsoftonline.com", "microsoft.com"]
+            - ["oauth2.googleapis.com"]
           x-celigo-ai-guidance:
             - |-
-              Store the registrable domain, never the hostname. For the token URL
-              `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` the entry is
-              `microsoftonline.com`; `login.microsoftonline.com` fails the connection test with
-              `[invalid_domain] The domain of request url should be present in
-              iClient.oauth2.validDomainNames` and no request is sent. Public suffixes are
+              Store the registrable domain of each OAuth URL on the client, once each. For the
+              token URL `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` the entry is
+              `microsoftonline.com`; with `login.microsoftonline.com` in its place the connection
+              test fails with `[invalid_domain] The domain of request url should be present in
+              iClient.oauth2.validDomainNames` and no token request is sent. Public suffixes are
               honoured: `auth.example.co.uk` → `example.co.uk`, not `co.uk`.
             - |-
-              List the registrable domain of every OAuth URL on the client (token, authorization,
-              revoke) once each — a missing token-URL domain is what blocks the connection.
-              Celigo's connector setup guides also list the API host's registrable domain next to
-              them (Microsoft: `microsoftonline.com`, `microsoft.com`); include it to match the
-              guides — an extra entry is harmless.
+              The token URL's domain is checked when a connection test asks for a token. The
+              authorization URL's domain is checked when a connection starts
+              its authorization: `GET /v1/connection/{_id}/oauth2` is rejected with the same
+              message when this list lacks it.
             - |-
-              When a connection using this client reports `[invalid_domain]`, the fix is this
-              field — replace hostnames with registrable domains. The connection's base URI and
-              ping path are where the request goes, not where the allow-list lives.
+              A host directly under a suffix that many owners share is its own registrable domain
+              and is entered whole: for `https://oauth2.googleapis.com/token` the entry is
+              `oauth2.googleapis.com`, and `googleapis.com` alone gives `[invalid_domain]`.
+            - |-
+              The connection's base URI is not compared with this list: a connection whose API
+              host is on another domain than the token URL gets its token with the token URL's
+              domain alone. Celigo's connector setup guides also list the API host's domain
+              (Microsoft: `microsoftonline.com`, `microsoft.com`) — an extra entry is harmless.
+            - |-
+              When a connection test on this client reports `[invalid_domain]`, read
+              `oauth2.token.uri` before this field: a token URL saved as a path with no host
+              gives the same error, and the fix is the URL. Otherwise the fix is here — the
+              registrable domain of the URL the refused request goes to (the token URL on a
+              connection test, the authorization URL on the authorization request), or that URL's
+              full host under a shared suffix. The connection's base URI and ping path are
+              where the request goes, not where the allow-list lives.
         failPath:
           type: string
           description: |-
@@ -1430,8 +1446,11 @@ IClientBase:
         password:
           type: string
           description: |-
-            Password for the password grant type. Returned masked
-            as `"******"`. Re-send that value on update to keep it; it is not preserved if omitted.
+            Password for the password grant type. Returned masked as `"******"` in responses.
+            For security reasons, this field must always be re-entered in plaintext on every
+            `PUT` request. Never send `"******"`: whether the server keeps the stored password
+            or stores the literal string `"******"` in its place, breaking authentication,
+            can't be relied on.
           x-celigo-ai-guidance:
             - |-
               Use `password` for the OAuth2 password value used with the password grant;
@@ -1442,8 +1461,7 @@ IClientBase:
               `"******"`) when a password is already set.
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plain password value here to set/update it.
-              - To keep the stored password on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
+              - For security reasons, always re-enter the plaintext password on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored password or stores the literal string `"******"` in its place, breaking authentication, can't be relied on) and never omit this field expecting it to be preserved.
             - |-
               Use `password` for the OAuth2 password value used with the password grant;
               this is the value provided to configure or update the iClient,
@@ -1657,184 +1675,70 @@ IClientBase:
                 - HTTP method used to call the OAuth 2.0 token endpoint.
             uri:
               type: string
-              description: Token endpoint URI.
+              description: |-
+                Complete address of the endpoint the token request is sent to,
+                scheme and host included. Supports Handlebars references to the
+                connection that uses the client.
               x-celigo-ai-guidance:
                 - |-
-                  ## IMPLEMENTATION GUIDANCE:
-                  - Ensure the URI is a fully qualified HTTPS URL to maintain security.
-                  - Confirm the endpoint supports the OAuth 2.0 token exchange specification.
-                  - Validate the URI format before use to prevent runtime errors.
-                  - Document any additional headers or parameters required by the token endpoint.
+                  Save the complete address (`https://auth.example.com/oauth2/token`). A path with
+                  no host (`/oauth2/token`) is accepted on save and is not completed from the
+                  connection's base URI. Observed on a client-credentials client whose HTTP
+                  connection has the base URI `https://example.com`: the connection test fails
+                  with `[invalid_domain] The domain of request url should be present in
+                  iClient.oauth2.validDomainNames` and no token request is sent — with
+                  `example.com` in `oauth2.validDomainNames`, and with `www.example.com` there.
                 - |-
-                  ## FIELD BEHAVIOR:
-                  - Defines the exact URL to which token requests are made during the OAuth 2.0 flow.
-                  - Used by clients to exchange authorization grants or refresh tokens for access tokens.
-                  - Must support the OAuth 2.0 token request parameters and response formats.
-                  - Typically accessed via HTTP POST requests.
+                  When the token endpoint is on the host of the connection's base URI,
+                  `{{{connection.http.baseURI}}}/oauth2/token` saves that address as a reference:
+                  it is rendered from the connection that uses the client and the token request
+                  is sent.
                 - |-
-                  The URI (Uniform Resource Identifier) specifying the endpoint where the OAuth
-                  2.0 token request is sent to obtain an access token.
-                  This endpoint is responsible for authenticating the client and issuing tokens
-                  according to the OAuth 2.0 protocol.
-                  It must be a valid HTTPS URL to ensure secure transmission of sensitive credentials and tokens.
+                  A host with no scheme (`auth.example.com/oauth2/token`) fails the connection
+                  test with `[invalid_url]`.
                 - |-
-                  ## TECHNICAL DETAILS:
-                  - Must conform to URI syntax as per RFC 3986.
-                  - Typically accessed using HTTP POST with content type application/x-www-form-urlencoded.
-                  - Responses are usually JSON objects containing access tokens and metadata.
-                  - May support additional OAuth 2.0 extensions like PKCE or client authentication methods.
-                - |-
-                  ## DEPENDENCY CHAIN:
-                  - Dependent on the OAuth 2.0 authorization server configuration.
-                  - Used in conjunction with client credentials and grant types.
-                  - Related to other OAuth 2.0 endpoints such as authorization URI and revocation URI.
-                - |-
-                  ## IMPORTANT NOTES:
-                  - The URI must be reachable and responsive to token requests.
-                  - Using HTTP instead of HTTPS is discouraged due to security risks.
-                  - The token endpoint may require client authentication via headers or request body.
-                  - Changes to this URI can disrupt the OAuth 2.0 authentication flow.
-                - |-
-                  ## EXAMPLES:
-                  - https://auth.example.com/oauth2/token
-                  - https://login.provider.com/oauth2/v1/token
-                  - https://api.service.com/oauth/token
-                - |-
-                  The URI (Uniform Resource Identifier) specifying the endpoint where the OAuth
-                  2.0 token request is sent to obtain an access token.
-                  This endpoint is responsible for authenticating the client and issuing tokens
-                  according to the OAuth 2.0 protocol.
-                  It must be a valid HTTPS URL to ensure secure transmission of sensitive credentials and tokens.
-                - |-
-                  The URI (Uniform Resource Identifier) specifying the endpoint where the OAuth
-                  2.0 token request is sent to obtain an access token.
-                  This endpoint is responsible for authenticating the client and issuing tokens
-                  according to the OAuth 2.0 protocol.
-                  It must be a valid HTTPS URL to ensure secure transmission of sensitive credentials and tokens.
-              examples: ["https://accounts.google.com/o/oauth2/token", "https://auth.example.com/oauth2/token", "https://login.provider.com/oauth2/v1/token", "https://api.service.com/oauth/token"]
+                  The registrable domain of this URL must be listed in `oauth2.validDomainNames`.
+              examples: ["https://accounts.google.com/o/oauth2/token", "https://auth.example.com/oauth2/token", "https://login.provider.com/oauth2/v1/token", "{{{connection.http.baseURI}}}/oauth2/token"]
             body:
               type: string
               description: |-
-                Custom request body template for the token request.
-                Supports Handlebars expressions.
+                Custom request body template for the token request, sent in
+                place of the default fields. Supports Handlebars expressions.
               x-celigo-ai-guidance:
                 - |-
-                  ## DEPENDENCY CHAIN:
-                  - Depends on the OAuth 2.0 grant type selected.
-                  - Relies on correct client credentials and authorization codes obtained from prior steps.
-                  - Works in conjunction with HTTP headers like Content-Type and Authorization.
+                  Without this field, a client-credentials client that sends its credentials in
+                  the body asks for a token with a POST of form fields: `grant_type`
+                  (`client_credentials`), `scope` (the entries of the connection's
+                  `http.auth.oauth.scope` joined by a space), `client_id` and `client_secret`.
                 - |-
-                  ## TECHNICAL DETAILS:
-                  - Typically sent as application/x-www-form-urlencoded or application/json.
-                  - Must be included in the POST request to the token endpoint URL.
-                  - Parameters are case-sensitive and must match the OAuth 2.0 specification.
-                  - The server response depends on the correctness and completeness of the body content.
+                  An override written as the text of a JSON object is sent as form fields — one
+                  per key — unless `oauth2.token.headers` sets `Content-Type: application/json`;
+                  with that header the connection's debug log records the JSON text as the
+                  request body.
                 - |-
-                  ## FIELD BEHAVIOR:
-                  - Contains the data sent in the HTTP request body during the token request.
-                  - Must include all required parameters based on the OAuth 2.0 grant type being used.
-                  - Often formatted as application/x-www-form-urlencoded or JSON, depending on the API requirements.
-                  - Is transmitted securely over HTTPS to protect sensitive information.
+                  `{{clientId}}` and `{{clientSecret}}` render the client's ID and secret, and so
+                  does `{{{iClient.oauth2.clientId}}}`; fields of the connection render by their
+                  full path (`{{{connection.http.baseURI}}}`, `{{{connection.name}}}`).
+                  `{{scope}}` and `{{scopes}}` render empty: a body that sends
+                  `"scope": "{{scopes}}"` sends no scope.
                 - |-
-                  ## EXAMPLES:
-                  - grant_type=authorization_code&code=AUTH_CODE&redirect_uri=https%3A%2F%2Fclient.example.com%2Fcallback&client_id=CLIENT_ID&client_secret=CLIENT_SECRET
-                  - { "grant_type": "refresh_token", "refresh_token": "REFRESH_TOKEN", "client_id": "CLIENT_ID" }
-                - |-
-                  The body property represents the payload content sent in the HTTP request when
-                  obtaining an OAuth 2.0 token.
-                  It typically includes key-value pairs such as grant type, client credentials,
-                  authorization code, refresh token, and scope,
-                  formatted according to the OAuth 2.0 specification.
-                  This property is essential for conveying the necessary parameters to the token
-                  endpoint to successfully authenticate and receive an access token.
-                - |-
-                  ## IMPORTANT NOTES:
-                  - The exact parameters required in the body depend on the OAuth 2.0 flow implemented (authorization code, client credentials, password, refresh token).
-                  - Sensitive information such as client_secret should be handled securely and never exposed in logs or client-side code.
-                  - The body must conform to the OAuth 2.0 specification and the authorization server's expectations.
-                - |-
-                  ## IMPLEMENTATION GUIDANCE:
-                  - Ensure the body includes all mandatory fields such as grant_type, client_id, client_secret, code, redirect_uri, or refresh_token as applicable.
-                  - Use the correct content type header matching the body format.
-                  - Encode parameters properly to comply with URL encoding standards if using form-urlencoded format.
-                  - Validate the body content before sending to avoid malformed requests.
-                - |-
-                  The body property represents the payload content sent in the HTTP request when
-                  obtaining an OAuth 2.0 token.
-                  It typically includes key-value pairs such as grant type, client credentials,
-                  authorization code, refresh token, and scope,
-                  formatted according to the OAuth 2.0 specification.
-                  This property is essential for conveying the necessary parameters to the token
-                  endpoint to successfully authenticate and receive an access token.
-                - |-
-                  The body property represents the payload content sent in the HTTP request when
-                  obtaining an OAuth 2.0 token.
-                  It typically includes key-value pairs such as grant type, client credentials,
-                  authorization code, refresh token, and scope,
-                  formatted according to the OAuth 2.0 specification.
-                  This property is essential for conveying the necessary parameters to the token
-                  endpoint to successfully authenticate and receive an access token.
-              examples: ["grant_type=client_credentials&client_id={{{iClient.oauth2.clientId}}}", "grant_type=authorization_code&code=AUTH_CODE&redirect_uri=https%3A%2F%2Fclient.example.com%2Fcallback&client_id=CLIENT_ID&client_secret=CLIENT_SECRET"]
+                  To send the connection's scope, reference `{{{connection.http.auth.oauth.scope}}}`:
+                  one entry renders as written, two are joined by a comma. For a space-separated
+                  list use `{{#each connection.http.auth.oauth.scope}}{{{this}}}{{#unless @last}} {{/unless}}{{/each}}`.
+                  A helper call with quoted arguments inside the JSON text
+                  (`{{{join " " connection.http.auth.oauth.scope}}}`) fails the connection test
+                  with `[handlebars_template_parse_error]`.
+              examples:
+                - '{"grant_type": "client_credentials", "client_id": "{{clientId}}", "client_secret": "{{clientSecret}}", "scope": "{{{connection.http.auth.oauth.scope}}}"}'
             headers:
               description: |-
                 Custom HTTP headers for the token request. Can be an
                 array of `{name, value}` objects or a string.
               x-celigo-ai-guidance:
                 - |-
-                  A collection of HTTP headers to include in the token request when obtaining an
-                  OAuth 2.0 access token.
-                  These headers allow customization of the request, such as setting content types,
-                  authorization credentials, or custom metadata required by the token endpoint.
-                  The headers should be specified as key-value pairs where the key is the header
-                  name and the value is the header content.
-                - |-
-                  ## DEPENDENCY CHAIN:
-                  - Used in conjunction with oauth2.token.url and oauth2.token.body parameters.
-                  - May depend on client credentials or other authentication parameters.
-                  - Influences the HTTP request sent to the OAuth token endpoint.
-                - |-
-                  ## FIELD BEHAVIOR:
-                  - Overrides or supplements default headers sent in the token request.
-                  - Supports multiple headers to be included simultaneously.
-                  - Headers are sent exactly as specified without modification.
-                  - Used primarily during the OAuth 2.0 token exchange process.
-                - |-
-                  ## IMPLEMENTATION GUIDANCE:
-                  - Ensure header names are correctly capitalized as per HTTP standards.
-                  - Avoid including sensitive information unless required and secure.
-                  - Validate header values to conform to expected formats (e.g., content-type).
-                  - Use this field to add custom headers required by specific OAuth providers.
-                - |-
-                  ## IMPORTANT NOTES:
-                  - Headers specified here apply only to the token request, not to other OAuth flows.
-                  - Conflicts with default headers may cause token request failures.
-                  - Sensitive headers should be handled securely to prevent leaks.
-                  - Some OAuth providers may require specific headers for successful authentication.
-                - |-
-                  ## TECHNICAL DETAILS:
-                  - Represented as a map/dictionary of string keys and string values.
-                  - Transmitted as HTTP headers in the token request POST or GET.
-                  - Supports standard HTTP header syntax and conventions.
-                  - Must comply with OAuth 2.0 token endpoint requirements and HTTP protocol.
-                - |-
-                  ## EXAMPLES:
-                  - Authorization: Basic base64(client_id:client_secret)
-                  - Content-Type: application/x-www-form-urlencoded
-                  - Custom-Header: customValue
-                - |-
-                  A collection of HTTP headers to include in the token request when obtaining an
-                  OAuth 2.0 access token.
-                  These headers allow customization of the request, such as setting content types,
-                  authorization credentials, or custom metadata required by the token endpoint.
-                  The headers should be specified as key-value pairs where the key is the header
-                  name and the value is the header content.
-                - |-
-                  A collection of HTTP headers to include in the token request when obtaining an
-                  OAuth 2.0 access token.
-                  These headers allow customization of the request, such as setting content types,
-                  authorization credentials, or custom metadata required by the token endpoint.
-                  The headers should be specified as key-value pairs where the key is the header
-                  name and the value is the header content.
+                  Set `Content-Type: application/json` here when the token endpoint expects a JSON
+                  body: a JSON `oauth2.token.body` is sent as form fields without it, and with it
+                  the connection's debug log records the JSON text as the request body.
               oneOf:
                 - type: array
                   items:
@@ -2312,7 +2216,11 @@ IClientBase:
           description: |-
             Sensitive key-value pairs stored with AES-256 encryption.
             Send an object when writing; API responses mask the whole
-            value as the string `"******"`.
+            value as the string `"******"`. For security reasons, all secret
+            values must always be re-entered as a plaintext object on every
+            `PUT` request. Never send `"******"`: whether the server keeps the
+            stored values or stores the literal string `"******"` in their
+            place, breaking authentication, can't be relied on.
           x-celigo-ai-guidance:
             - |-
               ## EXAMPLES:
@@ -2321,7 +2229,7 @@ IClientBase:
             - |-
               ## IMPORTANT NOTES:
               - Use this for secrets (passwords, tokens, keys).
-              - Values may be masked (e.g., `"******"`) in API responses once stored.
+              - Values are masked as `"******"` in API responses once stored; always re-enter the plaintext object on every PUT request and never echo `"******"` (whether the server keeps the stored values or stores the literal string `"******"` in their place can't be relied on).
             - |-
               Store all **sensitive** fields required by your imports and exports to access
               the app you are connecting to;
@@ -2358,8 +2266,11 @@ IClientBase:
         consumerKey:
           type: string
           description: |-
-            NetSuite consumer key. Returned masked as `"******"`.
-            Re-send that value on update to keep it; it is not preserved if omitted.
+            NetSuite consumer key. Returned masked as `"******"` in responses.
+            For security reasons, this field must always be re-entered in plaintext on every
+            `PUT` request. Never send `"******"`: whether the server keeps the stored value or
+            stores the literal string `"******"` in its place, breaking authentication, can't be
+            relied on. Leaving this field out of a `PUT` keeps the stored value.
           x-celigo-ai-guidance:
             - |-
               Set the NetSuite consumer key value used for authentication;
@@ -2371,8 +2282,7 @@ IClientBase:
               `"******"`) when a value is already set.
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plaintext consumer key here to set/update it.
-              - To keep the stored value on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
+              - For security reasons, always re-enter the plaintext consumer key on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored value or stores the literal string `"******"` in its place, breaking authentication, can't be relied on). Leaving this field out of a PUT keeps the stored value.
             - |-
               Set the NetSuite consumer key value used for authentication;
               provide this value to configure or update the iClient.
@@ -2392,13 +2302,15 @@ IClientBase:
         consumerSecret:
           type: string
           description: |-
-            NetSuite consumer secret. Returned masked as `"******"`.
-            Re-send that value on update to keep it; it is not preserved if omitted.
+            NetSuite consumer secret. Returned masked as `"******"` in responses.
+            For security reasons, this field must always be re-entered in plaintext on every
+            `PUT` request. Never send `"******"`: whether the server keeps the stored value or
+            stores the literal string `"******"` in its place, breaking authentication, can't be
+            relied on. Leaving this field out of a `PUT` keeps the stored value.
           x-celigo-ai-guidance:
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plaintext consumer secret here to set/update it.
-              - To keep the stored value on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
+              - For security reasons, always re-enter the plaintext consumer secret on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored value or stores the literal string `"******"` in its place, breaking authentication, can't be relied on). Leaving this field out of a PUT keeps the stored value.
             - |-
               The NetSuite consumer secret value used for authentication;
               provide this value to configure or update the iClient.
@@ -2535,13 +2447,15 @@ IClientBase:
         clientSecret:
           type: string
           description: |-
-            Salesforce client secret. Returned masked as `"******"`.
-            Re-send that value on update to keep it; it is not preserved if omitted.
+            Salesforce client secret. Returned masked as `"******"` in responses.
+            For security reasons, this field must always be re-entered in plaintext on every
+            `PUT` request. Never send `"******"`: whether the server keeps the stored secret or
+            stores the literal string `"******"` in its place, breaking authentication, can't be
+            relied on.
           x-celigo-ai-guidance:
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plain client secret value here to set/update it.
-              - To keep the stored secret on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
+              - For security reasons, always re-enter the plaintext client secret on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored secret or stores the literal string `"******"` in its place, breaking authentication, can't be relied on) and never omit this field expecting it to be preserved.
             - |-
               Use the Salesforce OAuth **client secret** value to configure or update the Salesforce iClient;
               integrator.io stores this secret encrypted at rest internally (for example as
@@ -2624,31 +2538,19 @@ IClientBase:
         privateKey:
           type: string
           description: |-
-            Private key for Salesforce JWT bearer token flows (PEM
-            format). Returned masked as `"******"`.
+            Private key for Salesforce JWT bearer token flows (PEM format). Returned
+            masked as `"******"` in responses. For security reasons, this field must
+            always be re-entered in plaintext on every `PUT` request. Never send `"******"`:
+            whether the server keeps the stored private key or stores the literal string
+            `"******"` in its place, breaking authentication, can't be relied on.
           x-celigo-ai-guidance:
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plaintext private key value here to set/update it (often PEM formatted).
-              - To keep the stored private key on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
-            - |-
-              Set the Salesforce private key value used for authentication flows such as JWT
-              bearer token OAuth;
-              this is the value you provide to configure or update the Salesforce iClient.
-              Internally,
-              integrator.io stores this key encrypted at rest (for example as
-              `privateKey_crypt`/`privateKey_salt` fields in the underlying model),
-              and API responses typically return a masked value (e.g.,
-              `"******"`) when a key is already set.
-            - |-
-              Set the Salesforce private key value used for authentication flows such as JWT
-              bearer token OAuth;
-              this is the value you provide to configure or update the Salesforce iClient.
-              Internally,
-              integrator.io stores this key encrypted at rest (for example as
-              `privateKey_crypt`/`privateKey_salt` fields in the underlying model),
-              and API responses typically return a masked value (e.g.,
-              `"******"`) when a key is already set.
+              - For security reasons, always re-enter the plaintext private key (often PEM formatted) on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored private key or stores the literal string `"******"` in its place, breaking authentication, can't be relied on) and never omit this field expecting it to be preserved.
+            - >-
+              A Salesforce connection on the jwtBearerToken flow needs no iClient: with
+              `salesforce._iClientId` unset it signs in through Celigo's pre-configured Connected
+              App. Never create an iClient with this field in order to use that flow.
             - |-
               Set the Salesforce private key value used for authentication flows such as JWT
               bearer token OAuth;
@@ -2878,8 +2780,11 @@ IClientBase:
         certId:
           type: string
           description: |-
-            eBay certificate ID. Returned masked as `"******"`.
-            Re-send that value on update to keep it; it is not preserved if omitted.
+            eBay certificate ID. Returned masked as `"******"` in responses.
+            For security reasons, this field must always be re-entered in plaintext on every
+            `PUT` request. Never send `"******"`: whether the server keeps the stored value or
+            stores the literal string `"******"` in its place, breaking authentication, can't be
+            relied on.
           x-celigo-ai-guidance:
             - |-
               Use the eBay certificate ID value for authentication;
@@ -2890,8 +2795,7 @@ IClientBase:
               `"******"`) when a value is already set.
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plaintext certificate ID value here to set/update it.
-              - To keep the stored value on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
+              - For security reasons, always re-enter the plaintext certificate ID on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored value or stores the literal string `"******"` in its place, breaking authentication, can't be relied on) and never omit this field expecting it to be preserved.
             - |-
               Use the eBay certificate ID value for authentication;
               this is the value you provide to configure or update the iClient. integrator.io
@@ -3085,8 +2989,11 @@ IClientBase:
         secretKey:
           type: string
           description: |-
-            AWS secret key. Returned masked as `"******"`.
-            Re-send that value on update to keep it; it is not preserved if omitted.
+            AWS secret key. Returned masked as `"******"` in responses.
+            For security reasons, this field must always be re-entered in plaintext on every
+            `PUT` request. Never send `"******"`: whether the server keeps the stored value or
+            stores the literal string `"******"` in its place, breaking authentication, can't be
+            relied on.
           x-celigo-ai-guidance:
             - |-
               Use the Amazon MWS secret key value for authentication;
@@ -3098,8 +3005,7 @@ IClientBase:
               `"******"`) when a value is already set.
             - |-
               ## IMPLEMENTATION GUIDANCE:
-              - Provide the plaintext secret key value here to set/update it.
-              - To keep the stored value on a PUT, re-send `"******"` (the masked value GET returns) unchanged; never omit this field to keep it.
+              - For security reasons, always re-enter the plaintext secret key on every PUT request; never echo `"******"` from a GET response (whether the server keeps the stored value or stores the literal string `"******"` in its place, breaking authentication, can't be relied on) and never omit this field expecting it to be preserved.
             - |-
               Use the Amazon MWS secret key value for authentication;
               provide this value to configure or update the iClient.
@@ -3156,9 +3062,11 @@ IClientBase:
           type: string
           description: |-
             Azure AD client secret. Required when `authMethod` is
-            `client-secret` (or omitted). Returned masked as `"******"`.
-            On update the stored secret is kept when the field is omitted or
-            re-sent as the mask; only a new value replaces it.
+            `client-secret` (or omitted). Returned masked as `"******"` in
+            responses. On `PUT` (without switching `authMethod`), the stored
+            secret is kept when this field is omitted and only a new plaintext
+            value replaces it; when sending a value, always provide plaintext
+            and do not echo `"******"` from a `GET` response.
         certificate:
           type: string
           writeOnly: true
@@ -3166,8 +3074,9 @@ IClientBase:
             PEM bundle (certificate + private key) for certificate auth.
             Required when `authMethod` is `certificate`; rejected under
             `client-secret`. Maximum 20 KiB of PEM text. Never returned in
-            responses, not even masked. On update the stored PEM is kept when
-            the field is omitted; only a new value replaces it.
+            responses, not even masked. On `PUT` (without switching
+            `authMethod`), the stored PEM is kept when the field is omitted;
+            only a new plaintext value replaces it.
           x-celigo-ai-guidance:
             - |-
               If the PEM's private key is encrypted (BEGIN ENCRYPTED PRIVATE
@@ -3185,7 +3094,11 @@ IClientBase:
           description: |-
             Passphrase for an encrypted private key inside `certificate`.
             Required exactly when the PEM's key is encrypted; rejected when
-            it is not. Maximum 256 bytes. Returned masked when set.
+            it is not. Maximum 256 bytes. Returned masked as `"******"` when
+            set. On `PUT` (without switching `authMethod`), the stored
+            passphrase is kept when this field is omitted and only a new
+            plaintext value replaces it; when sending a value, always provide
+            plaintext and do not echo `"******"` from a `GET` response.
         tenantId:
           type: string
           description: Azure AD tenant (directory) ID.
@@ -3374,8 +3287,11 @@ IClientBase:
         privateKey:
           type: string
           description: |-
-            Private key for signing the JWT. Returned masked as
-            `"******"`. Re-send that value on update to keep it; it is not preserved if omitted.
+            Private key for signing the JWT. Returned masked as `"******"` in
+            responses. For security reasons, this field must always be re-entered
+            in plaintext on every `PUT` request. Never send `"******"`: whether
+            the server keeps the stored key or stores the literal string `"******"`
+            in its place, breaking authentication, can't be relied on.
         token:
           type: string
           readOnly: true
@@ -3385,9 +3301,12 @@ IClientBase:
         secret:
           type: string
           description: |-
-            Shared secret for HMAC-based JWT signing (e.g. HS256).
-            Returned masked as `"******"`. Re-send that value on update to
-            keep it; it is not preserved if omitted.
+            Shared secret for HMAC-based JWT signing (e.g. HS256). Returned
+            masked as `"******"` in responses. For security reasons, this field
+            must always be re-entered in plaintext on every `PUT` request. Never
+            send `"******"`: whether the server keeps the stored secret or stores
+            the literal string `"******"` in its place, breaking authentication,
+            can't be relied on.
         isSecretBase64Encoded:
           type: boolean
           description: When true, the `secret` value is Base64-encoded.

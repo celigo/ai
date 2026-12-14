@@ -2,9 +2,10 @@ Salesforce:
   type: object
   description: |-
     Configuration for Salesforce CRM connections. Used when the connection type is "salesforce".
-    Authenticates via OAuth 2.0: oauth2FlowType "jwtBearerToken" does server-to-server auth
-    through a Connected App (recommended for automation), while "refreshToken" uses an
-    interactive browser authorization for user-context integrations.
+    Authenticates via OAuth 2.0 through Celigo's pre-configured Connected App unless `_iClientId`
+    names an iClient: `oauth2FlowType` chooses between a stored refresh token and the JWT bearer
+    flow, which signs in as `username`. Saving the connection does not authorize it — that is
+    done from the connection form (Save & authorize).
   required:
     - oauth2FlowType
     - sandbox
@@ -34,16 +35,24 @@ Salesforce:
         - jwtBearerToken
         - refreshToken
       x-enumDescriptions:
-        jwtBearerToken: Server-to-server JWT Bearer Token flow; requires a Connected App with a digital certificate and the username field.
-        refreshToken: Authorization Code / Refresh Token flow; requires initial browser-based authorization, then the refresh token for ongoing access.
+        jwtBearerToken: JWT Bearer Token flow; signs in as the Salesforce user in the username field and stores no refresh token
+        refreshToken: Authorization Code / Refresh Token flow; requires initial browser-based authorization, then the refresh token for ongoing access
       description: |-
-        OAuth 2.0 authentication flow type. Use jwtBearerToken for automated server-to-server
-        integrations (requires a Connected App with a digital certificate and the username field).
-        Use refreshToken for integrations that operate in a specific user's context. Defaults to
-        refreshToken when omitted.
+        OAuth 2.0 authentication flow type. With jwtBearerToken the connection signs in as the
+        Salesforce user named in `username`; with refreshToken it uses the refresh token obtained
+        when the connection is authorized. Defaults to refreshToken when omitted.
       default: refreshToken
       examples:
         - refreshToken
+      x-celigo-ai-guidance:
+        - >-
+          With `_iClientId` unset, a jwtBearerToken connection signs in through Celigo's
+          pre-configured Connected App (`packagedOAuth: true`) as `username`: ask the user for no
+          Connected App, certificate, private key or iClient.
+        - >-
+          Changing `oauth2FlowType` on a saved connection keeps its `_id`. A save that sets
+          jwtBearerToken and `username` writes no token: the connection is authorized afterwards
+          with Save & authorize in the connection form.
     username:
       type: string
       description: |-
@@ -69,6 +78,19 @@ Salesforce:
         pre-configured Connected App.
       examples:
         - 5f4414102aeb686432f8e71a
+      x-celigo-ai-guidance:
+        - >-
+          Leave unset for the jwtBearerToken flow unless the user names an existing Salesforce
+          iClient: that flow signs in through Celigo's pre-configured Connected App without one.
+        - >-
+          A jwtBearerToken connection that names an iClient holding neither `salesforce.privateKey`
+          nor `salesforce.publicKey` is refused: 422 `missing_required_field` on
+          `salesforce._iClientId` ("Expected field: salesforce.privateKey or salesforce.publicKey
+          to be present.").
+        - >-
+          A refreshToken connection that names an iClient with no client secret is refused: 422
+          `missing_required_field` on `salesforce._iClientId` ("Expected field:
+          salesforce.clientSecret to be present.").
     baseURI:
       type: string
       format: uri

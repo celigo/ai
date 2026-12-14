@@ -72,6 +72,9 @@ Wrapper:
         Encrypted custom fields for sensitive configuration values (API keys, passwords, etc.).
         Sent as an object of field-name/value pairs; values are encrypted at rest and decrypted
         only on the Stack at runtime. Returned as the masked string `"******"` on responses.
+        For security reasons, all secret values must always be re-entered as a plaintext object
+        on every `PUT` request — echoing `"******"` does not preserve the stored values; it
+        overwrites them with the literal string `"******"` and breaks authentication.
         Field definitions are specified in encryptedFields.
     encryptedFields:
       type: array

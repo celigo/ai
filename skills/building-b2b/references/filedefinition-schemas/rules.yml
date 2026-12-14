@@ -96,7 +96,12 @@ Rule:
         saves and parses without an error, but it consumes the row it
         names, so the rule meant to read that row comes back empty.
         Generation writes a close rule after the children of the rule
-        that carries it, a `container` wrapper included.
+        that carries it, a `container` wrapper included.  An X12
+        interchange or group trailer (IEA, GE) takes the
+        `maxOccurrence` of the rule it closes, or none: a trailer with
+        `1` that closes a rule with none can lose a value it reads
+        from the EDI profile (a known issue, described in the guidance
+        of the structured file generator).
 
         For non-EDI / non-loop rules `closeRule` is omitted.
       oneOf:
@@ -157,6 +162,11 @@ Rule:
         items come out empty, without an error; a row left with no
         value after its first element is then written empty or left
         out, as any such row is (see `required`).
+
+        On an X12 ISA, GS, GE or IEA rule, `1` and no key are not
+        interchangeable on generation: with `1` the rule can be
+        written from other data than without the key (a known issue,
+        described in the guidance of the structured file generator).
       examples: [1, 1000]
     required:
       type: boolean
@@ -463,7 +473,12 @@ Element:
       description: |
         Marks this element as an auto-incrementing counter the
         generator fills per emitted row / iteration (e.g. LX
-        assigned numbers, HL hierarchical ids).
+        assigned numbers, HL hierarchical ids).  A template reads the
+        count as `{{{_counter.[<element name>]}}}`: with the flag on
+        an X12 ST02, that reference is `1` in the first transaction
+        set's ST02 and SE02, `2` in the second's, and in GE01 the
+        number of sets written.  Without the flag the reference comes
+        out empty.
       examples: [true]
     ignore:
       type: boolean
