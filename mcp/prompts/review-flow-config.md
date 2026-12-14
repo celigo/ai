@@ -63,7 +63,7 @@ Collect all `_connectionId` values from the exports and imports. Use `list_conne
 Check the flow's `schedule` field:
 - Is the schedule appropriate for the data volume and SLA?
 - Format should be 6-field cron: `"? */5 * * * *"` (first field is always `?`)
-- Check `timezone` — the schedule's hours are read in it, and it defaults to UTC, which is usually wrong for a schedule a person set in local time
+- Check `timezone` — the schedule's hours are read in it. A flow saved without one runs in the account owner's profile time zone when the profile sets one, and in UTC only when it doesn't, which is usually wrong for a schedule a person set in local time
 - Are individual page generators overriding the flow schedule?
 
 ## Step 5: Check for common issues

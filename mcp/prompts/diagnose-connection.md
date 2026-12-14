@@ -24,7 +24,7 @@ Use `list_connections` with the connection's `_id` to retrieve the full connecti
 ## Step 2: Check connection status
 
 Examine the connection's key fields:
-- **offline** — `true` means the connection failed the test the platform last ran on it (a create or update runs one). It's not a live check and can lag a recent save or authorization by a few seconds, so have the user test the connection in the Celigo UI before stating its current state.
+- **offline** — `true` means the connection failed the last test of its saved document, or, on an `http` connection, a run's request got the connection's auth-failure status (`http.auth.failStatusCode`). On an `http` connection a `PUT` runs the test only when `http.ping` is set, and a create through the API runs none, so an `http` connection that was never tested has no `offline` key. The platform re-tests an offline connection by itself, with growing waits between tries. It's not a live check and can lag a recent save or authorization by a few seconds, so have the user test the connection in the Celigo UI before stating its current state.
 - **type** — determines what kind of system this connects to (`http`, `netsuite`, `salesforce`, `rdbms`, `ftp`, `s3`, etc.)
 - **lastModified** — when the connection's document was last saved. The platform's own `offline` change doesn't move it; the connection's audit log (`list_audit_log_entries` filtered by `resourceType` and the connection's `_resourceId`) shows when it went offline.
 - **_connectorId** — the connection belongs to an Integration App, which may lock its configuration

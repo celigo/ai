@@ -40,7 +40,7 @@ Based on the job data, determine which category applies:
 
 - **Total failure** (status=failed, numSuccess=0): The entire run collapsed. Focus on connection and export configuration.
 - **Partial failure** (status=completed, numError>0, numSuccess>0): Some records failed. Focus on error patterns and data issues.
-- **Empty run** (status=completed, numError=0, numSuccess=0): No data was processed. Focus on export configuration, resourcePath, delta state, and filters. A delta run that exports nothing leaves its checkpoint where it was, so the next run picks up what the empty runs missed.
+- **Empty run** (status=completed, numError=0, numSuccess=0): No data was processed. Focus on export configuration, resourcePath, delta state, and filters. An export's first completed run sets its checkpoint even when it exports nothing; after that, a delta run that exports nothing leaves the checkpoint where it was, so the next run picks up what the empty runs missed.
 - **Stuck/long-running** (status `queued`, `running` or `retrying` for too long): don't diagnose from the status alone. Check three live facts: the run's state; the queue on each connection its steps use (`list_connections` with the connection's `_id`: `queues[].size` counts the messages already waiting); and what else is queued or running right now (`list_current_jobs`). Another flow that merely shares the connection proves nothing unless its work is running or queued now. A backlog drains on its own, so look again in 10-15 minutes before calling the run stuck. A connection recovering from rate limits drains slowly: a `concurrencyLevel` below its `targetConcurrencyLevel` means it's climbing back.
 
 ## Step 4: Get error details
