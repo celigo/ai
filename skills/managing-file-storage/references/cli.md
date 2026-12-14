@@ -12,7 +12,7 @@ The profile's mode gates storage writes:
 
 A command the mode refuses names the mode it needs. Tell the user what was blocked; never change the mode to get past it ([getting-started > Working on a Live Account](../../getting-started/SKILL.md#working-on-a-live-account)).
 
-The CLI prints the API's message without its error code: `(403): Forbidden: System items cannot be modified or deleted` is `STORAGE_SYSTEM_ITEM_PROTECTED`, `(409): An item named "..." already exists in this folder` is `STORAGE_ITEM_ALREADY_EXISTS`, and `(404): Not found: Parent folder not found` is `STORAGE_PARENT_NOT_FOUND`. An upload's per-file refusal prints the code.
+From CLI 2026.12.1, when the platform's answer carries an error code, the CLI prints it after the message as `<message> (code: <code>)` on stderr and in the JSON error document's `error` text, unless the message already names that code. Older CLIs print the message alone. The storage messages and their codes: `(403): Forbidden: System items cannot be modified or deleted` is `STORAGE_SYSTEM_ITEM_PROTECTED`, `(409): An item named "..." already exists in this folder` is `STORAGE_ITEM_ALREADY_EXISTS`, and `(404): Not found: Parent folder not found` is `STORAGE_PARENT_NOT_FOUND`. An upload's per-file refusal prints the code.
 
 ## 1. Find the item and its id
 
@@ -50,7 +50,7 @@ celigo storage upload ./orders.csv --parent <folderId> [--name "<stored name>"]
 celigo storage get <fileId> --fields name,status,size     # until status is active
 ```
 
-Leave out `--parent` (or pass `root`) for the account root. `upload` chooses a single PUT or a multipart upload by size, guesses the media type from the extension, and prints the new id. A name taken in the folder fails before any bytes move: `Could not initiate upload of <name>: STORAGE_ITEM_ALREADY_EXISTS`. An empty local file is refused -- storage holds no 0-byte files. When a multipart upload starts, the CLI prints the pending item's id; Ctrl-C cancels it, and an upload interrupted any other way is discarded with `celigo storage cancel-upload <fileId>`.
+Leave out `--parent` (or pass `root`) for the account root. `upload` chooses a single PUT or a multipart upload by size, guesses the media type from the extension (from CLI 2026.12.3, `.md` and `.markdown` as `text/markdown`, `.yaml` and `.yml` as `text/yaml`, `.log` as `text/plain`; an older CLI stored them as `application/octet-stream`, which an MCP server listing the file as a resource serves as a base64 blob, until `storage replace <id> <file>` sends the new type), and prints the new id. A name taken in the folder fails before any bytes move: `Could not initiate upload of <name>: STORAGE_ITEM_ALREADY_EXISTS`. An empty local file is refused -- storage holds no 0-byte files. When a multipart upload starts, the CLI prints the pending item's id; Ctrl-C cancels it, and an upload interrupted any other way is discarded with `celigo storage cancel-upload <fileId>`.
 
 ## 4. Organize: rename, move, copy, merge
 

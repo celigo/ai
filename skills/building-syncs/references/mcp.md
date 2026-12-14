@@ -78,7 +78,7 @@ Every Sync Operation -- read and write, run, monitor runs, cancel, pause, change
 |---|---|
 | Syncs: list, read, create, update, enable, disable, delete, audit | The CLI's `celigo syncs`, or the REST API's `/v1/syncs` |
 | Datasets, the catalog, and column details | The CLI's `celigo datasets`, or `/v1/syncs/{_syncId}/datasets` and `/v1/di/metadata/...` |
-| Runs, resyncs and scoped runs | The CLI's `celigo syncs run` (a normal run in CLI 2026.10.1), `POST /v1/syncs/{_syncId}/run` with `runType` and `datasetIds`, or the UI |
+| Runs, resyncs and scoped runs | The CLI's `celigo syncs run` (`--resync` for a resync, `--datasets` for a scoped run), `POST /v1/syncs/{_syncId}/run` with `runType` and `datasetIds`, or the UI |
 | Sync jobs, their table families, errors, and cancel | The CLI's `celigo sync-jobs` and `celigo syncs cancel-jobs`, or `/v1/syncJobs/...` |
 | Events and usage | The CLI's `celigo syncs events` and `celigo syncs usage`, or `/v1/di/resource/syncs/{_syncId}/events` and `/v1/syncs/usage` |
 | The Data Ingestion license | The CLI's `celigo subscriptions licenses`, or the UI's subscription page |

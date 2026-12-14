@@ -44,7 +44,7 @@ echo '{"name":"Publish order events","adaptorType":"TopicImport","topic":{"_topi
 echo '[{"orderId":"SO-1001","total":42.5}]' | celigo imports invoke <importId>    # publishes for real, to every subscribed flow
 ```
 
-For one message per array element, add `"oneToMany": true, "pathToMany": "<arrayField>"` to the import. `imports invoke` reports one result per record; a test run (`celigo flows test-run`) publishes nothing.
+For one message per array element, add `"oneToMany": true, "pathToMany": "<arrayField>"` to the import. `imports invoke` reports one result per record (for a `oneToMany` import, one array of results per input record, one result per child; from CLI 2026.12.2 its count on stderr counts the child results and the input records that held no child record and sent nothing); a test run (`celigo flows test-run`) publishes nothing.
 
 ## 5. Build the listener and its flow
 

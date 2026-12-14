@@ -10,18 +10,18 @@ The tool calls for each section of the configuring-connections skill, for agents
 
 ## Writes
 
-**No tool patches a connection.** A whitelisted field -- `name`, the debug window, the concurrency settings, borrowing, auto-recover, and `endUserProvidedFields` (SKILL.md, Connection Operations) -- goes through the UI or the CLI's `connections set`; never fall back to a full update for one. `upsert_connection` with an `_id` is a full PUT: it keeps each stored secret whose `******` mask goes back exactly as read, and clears a secret it leaves out (a static-token connection without its token is refused with 422 instead). A credential or auth-type change needs the new secret, so it's the user's to make in the UI, where re-entering the credential or re-authorizing is part of the save (SKILL.md, Credential Discipline).
+**No tool patches a connection.** A whitelisted field -- `name`, `aiDescription`, the debug window, the concurrency settings, borrowing, auto-recover, the HTTP rate-limit rules, the AS2 or VAN routing script, and `endUserProvidedFields` (SKILL.md, Connection Operations) -- goes through the UI or the CLI's `connections set`; never fall back to a full update for one. `upsert_connection` with an `_id` is a full PUT: it needs every secret re-entered in plaintext, never a `******` sent back and never a secret left out (a static-token connection without its token is refused with 422). Every full update needs the real credentials, so it's the user's to make in the UI, re-entering the credential (and authorizing again where the form asks for it) as part of the save (SKILL.md, Credential Discipline).
 
-**Masked credentials.** `list_connections` returns stored credentials as `******`. Sent back unchanged, a mask keeps its stored secret, and `upsert_connection` refuses a body carrying one unless you pass `force: true`. Pass it only with masks this connection's own read returned. The tool's description and error message may say the mask wipes the secret and suggest leaving the masked fields out; leaving them out is what clears them. **Rotating a secret** is the user's job in the Celigo UI: a credential pasted into chat is compromised (see Credential Discipline), so you never write one you were given.
+**Masked credentials.** `list_connections` returns stored credentials as `******`. Never send a mask back or rely on it to keep the stored secret, and never pass `force: true` to get one through. The tool's description and error message may suggest leaving the masked fields out; don't do that either. **Rotating a secret** is the user's job in the Celigo UI: a credential pasted into chat is compromised (see Credential Discipline), so you never write one you were given.
 
-**A full update** (a base URI, an endpoint, a header): read the connection with `list_connections` and the `_id`, edit it, then send `upsert_connection` the `_id`, the complete document with every `******` left as read, and `force: true`. PUT replaces the whole document and erases omitted fields -- a partial `http` object wipes the auth configuration. Leave out the server-managed and read-only fields a GET returns (`_id`, `lastModified`, `createdAt`, `offline`, `sandbox`, `queues`, `connectionRole`).
+**A full update** (a base URI, an endpoint, a header) needs every stored secret in plaintext, so describe the change and have the user make it in the Celigo UI. The call itself is a read with `list_connections` and the `_id`, then `upsert_connection` with the `_id` and the complete document, every `******` replaced by its real value. PUT replaces the whole document and erases omitted fields -- a partial `http` object wipes the auth configuration. Leave out the server-managed and read-only fields a GET returns (`_id`, `lastModified`, `createdAt`, `offline`, `sandbox`, `queues`, `connectionRole`).
 
 ```
 list_connections({ _id: "<connectionId>" })
-upsert_connection({ _id: "<connectionId>", force: true, body: <the complete edited document, every ****** left exactly as read> })
+upsert_connection({ _id: "<connectionId>", body: <the complete edited document, every secret in plaintext, no ****** left> })
 ```
 
-**iClients follow the same mask rule.** The iClient API keeps a secret sent back as the exact `******` mask, so `upsert_iclient` with an `_id` takes the complete document with every secret field as read (it needs no `force`). Never drop a secret to keep it, whatever the tool's description says: an `oauth2` block without `clientSecret` is refused with 422 `missing_required_field`, and only an Azure service principal keeps an omitted `clientSecret` or `certificate`. A Google service account iClient needs its full JSON key on every update, so that change is the user's, in the UI (SKILL.md, iClient Operations).
+**iClients follow the same rule.** `upsert_iclient` with an `_id` takes the complete document with every secret in plaintext: never send a `******` back or rely on it to keep the stored secret, and check the body yourself before the call. Never drop a secret to keep it, whatever the tool's description says: an `oauth2` block without `clientSecret` is refused with 422 `missing_required_field`, and an Azure service principal keeps an omitted `clientSecret` or `certificate`. A Google service account iClient needs its full JSON key on every update, so that change is the user's, in the UI (SKILL.md, iClient Operations).
 
 **Schema first.** Before a create or update, `get_schema({ target: "resource", name: "connection/<type>" })` returns that adaptor's JSON schema. `<type>` is the connection `type` (`http`, `netsuite`, `salesforce`, `rdbms`, `jdbc`, `mongodb`, `dynamodb`, `ftp`, `s3`, `filesystem`, `as2`, `van`, `mcp`, `wrapper`, `rest`) or a shared block (`oauth`, `jwt`, `ssl`, `pgp`); `name: "connection"` alone lists them in `availableSubSchemas`. iClients have one schema: `get_schema({ target: "resource", name: "iclient" })`.
 
@@ -116,11 +116,11 @@ list_iclients({})
 list_iclients({ _id: "<iClientId>" })                                 // secrets come back as ******
 get_schema({ target: "resource", name: "iclient" })
 upsert_iclient({ body: { provider: "custom_oauth2", ... } })
-upsert_iclient({ _id: "<iClientId>", body: <the complete edited document, secret fields as read> })
+upsert_iclient({ _id: "<iClientId>", body: <the complete edited document, every secret in plaintext, no ****** left> })
 delete_resource({ resourceType: "iclients", _id: "<iClientId>" })     // refused (422) while any connection points at it; otherwise permanent
 ```
 
-- An iClient update keeps a secret sent back as the exact `******` mask, so send the secret fields back as read rather than leaving them out: what an omitted secret does depends on the iClient type (see Writes).
+- On an iClient update, never send a `******` back or rely on it to keep the stored secret; what an omitted secret does depends on the iClient type (see Writes). Every secret goes in as its real value, so the change is the user's, in the Celigo UI.
 - To see which connections use an iClient before rotating its secret or deleting it, list connections and match `http._iClientId`, `salesforce._iClientId`, `mcp.http._iClientId`, `s3._iClientId`, `rdbms._iClientId`, and `netsuite._iClientId` client-side. A deleted connection still in the recycle bin blocks the delete too but isn't in the list; purging it takes the UI or the CLI's `recycle-bin purge`.
 - On a connector connection, an `http._iClientId` that `list_iclients({ _id })` answers with 404 `invalid_ref` names Celigo's published iClient, which lives in Celigo's account: normal, not a deleted iClient (SKILL.md, step 4).
 - Pointing a connection at an iClient changes its `_iClientId`, which takes a full update of the connection -- so the user makes it in the UI, then authorizes the connection.
@@ -140,6 +140,6 @@ delete_resource({ resourceType: "iclients", _id: "<iClientId>" })     // refused
 - **Trading partner connectors** -- the UI, or the CLI's `tp-connectors list`.
 - **Replacing a connection in one call** on a flow, API, Tool, export, or import. Use the CLI or the UI, or `list_<type>` and `upsert_<type>` on each export and import that still carries the old `_connectionId` -- same type, and for HTTP the same application (SKILL.md, Connection Operations).
 - **Scaffolding a connection from a connector** -- build the body from the connector's connection form (step 4).
-- **Changing only an iClient's `oauth2.failPath`** -- a full `upsert_iclient`, or the CLI's `iclients set`.
+- **Changing only an iClient's `oauth2.failPath`** -- the CLI's `iclients set`, a PATCH that needs no secret; over MCP it takes a full `upsert_iclient` with every secret re-entered.
 
 If a tool misbehaves or lacks something you needed, report it with `submit_feedback`.

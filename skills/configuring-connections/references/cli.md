@@ -4,20 +4,20 @@ The commands for each section of the configuring-connections skill. Section and 
 
 ## Writes: `set` and `update`
 
-For most resource types, `celigo <type> set` does the GET, edit, and PUT for you. Connections and iClients are the exception, because their GET masks credentials: `set` applies only the PATCH-whitelisted fields, as one atomic PATCH that never re-sends the masks, and refuses any other field rather than fall back to a GET and PUT on its own; `update --force` is the deliberate way to send a document with its masks.
+For most resource types, `celigo <type> set` does the GET, edit, and PUT for you. Connections and iClients are the exception, because their GET masks credentials: `set` applies only the PATCH-whitelisted fields, as one atomic PATCH that never re-sends the masks, and refuses any other field rather than fall back to a GET and PUT on its own; any other field takes `update`, with the real secrets in place of the masks.
 
-- **`connections set`** -- `name`, `debugDate`, `debugUntil`, `<adaptor>.concurrencyLevel`, `<adaptor>.targetConcurrencyLevel`, `_borrowConcurrencyFromConnectionId`, `autoRecoverRateLimitErrors`, `endUserProvidedFields`. `<adaptor>` is the connection's `type` block (`http.concurrencyLevel`); `field=null` removes the field.
+- **`connections set`** -- `name`, `aiDescription`, `debugDate`, `debugUntil`, `<adaptor>.concurrencyLevel`, `<adaptor>.targetConcurrencyLevel`, `_borrowConcurrencyFromConnectionId`, `autoRecoverRateLimitErrors`, `endUserProvidedFields`, `http.rateLimit.failStatusCode`, `http.rateLimit.failPath`, `http.rateLimit.failHeaders`, `http.rateLimit.limit`, `as2.contentBasedFlowRouter._scriptId`, `as2.contentBasedFlowRouter.function` (and the same two under `van`). `<adaptor>` is the connection's `type` block (`http.concurrencyLevel`); `field=null` removes the field.
 - **`iclients set`** -- `oauth2.failPath` only.
-- **`update`** sends the complete document (PUT) from stdin or `--file`, and refuses a body that still contains masked `"******"` values unless you pass `--force`. A mask sent back keeps the stored secret, so an update that changes other fields sends every secret field as read, with `--force`; an omitted or placeholder secret clears the stored one (SKILL.md, Credential Discipline). `set` stays the simpler path for the whitelisted fields.
+- **`update`** sends the complete document (PUT) from stdin or `--file`. Never leave a masked `"******"` value in it, and never pass `--force` to get a mask through: if `update` refuses the body because it still holds a mask, replace every mask with the real value, and never leave a secret out (an omitted or placeholder secret clears the stored one; SKILL.md, Credential Discipline). `set` stays the path for the whitelisted fields.
 - **`create`** refuses masked values with no override -- a new connection has no secret behind the mask.
 
-**Updates send the masks back.** The platform keeps a connection or iClient secret whose field still carries the exact `******` mask, so a `connections update` or `iclients update` that changes other fields sends every secret field as read and passes `--force` to get past the mask check. Some CLI releases still warn that the PUT would write the masks over the secrets; it doesn't. Never drop a secret field instead: a connection clears an omitted secret (a static-token connection without its token is refused with 422), an `oauth2` iClient block without `clientSecret` is refused with 422 `missing_required_field`, and other iClient providers' secrets aren't preserved. A Google service account iClient needs its full JSON key on every update, so that change is the user's, in the Celigo UI, as is any new credential.
+**An update carries every secret in plaintext.** In a `connections update` or `iclients update`, never leave a `******` in the body or rely on it to keep the stored secret. From CLI 2026.12.3, `update` refuses a mask with no override (`--force` included) wherever the platform would save the asterisks as the secret (most of a connection's or iClient's credentials), naming each field to re-enter. Other masks are refused unless `--force`, and `set`'s help names `update --force` (re-entering each masked credential it names); older CLIs' help and refusals may still say a mask sent back keeps the stored secret and suggest `--force`. Never pass `--force` to get a mask through; re-enter every secret. Never drop a secret field instead: a connection clears an omitted secret (a static-token connection without its token is refused with 422), an `oauth2` iClient block without `clientSecret` is refused with 422 `missing_required_field`, and what another iClient provider does with an omitted secret depends on the provider ([iClient Operations](iclients.md#iclient-operations)). A full update needs the real credentials, so it is the user's to make in the Celigo UI, as is any new credential; a Google service account iClient needs its full JSON key on every update.
 
 ```bash
 celigo connections set <id> name="Shopify - my-store"
 celigo connections set <id> http.targetConcurrencyLevel=10   # http.concurrencyLevel once autoRecoverRateLimitErrors is false
-celigo connections update <id> --file connection.json --force   # the complete document, every ****** left exactly as read
-celigo iclients update <id> --file iclient.json --force   # every ****** left exactly as read
+celigo connections update <id> --file connection.json   # the complete document, every secret in plaintext, no ****** left
+celigo iclients update <id> --file iclient.json   # every secret in plaintext, no ****** left
 ```
 
 ## 3. Check for existing connections
@@ -180,7 +180,7 @@ celigo connections disable-debug <id>
 celigo connections delete-debug-logs <id>                     # clear the captured logs
 ```
 
-`enable-debug` PATCHes `debugDate` to now plus `--duration`, and `disable-debug` removes it. `debug-logs --resource <exportOrImportId>` narrows the shared log stream to one export's or import's traffic.
+`enable-debug` PATCHes `debugDate` to now plus `--duration`, and `disable-debug` removes it. `debug-logs --resource <exportOrImportId>` narrows the shared log stream to one export's or import's traffic. `debug-logs` prints the captured requests' credentials (credential headers, a URL's userinfo and credential query parameters) as `********`. In an AS2 connection's entries, a credential property printed as a single-line string and the userinfo and credential query parameters of a `uri` or `url` string print as `********`, while a credential printed as a list, an object or a number, and each line after the first of a string printed over several lines, still print in clear, so read an AS2 entry before you share it.
 
 ## iClients
 
@@ -196,13 +196,13 @@ celigo iclients set <id> oauth2.failPath=<path>     # the only field set can cha
 celigo iclients dependencies <id>                   # what references the iClient -- check before deleting or rotating it
 ```
 
-An `iclients update` sends every secret field back as the `******` it read, with `--force` -- see Writes above.
+An `iclients update` carries every secret field in plaintext, never the `******` it read -- see Writes above.
 
 `iclients dependencies` doesn't list a connection in the recycle bin, which still blocks `iclients delete` -- purge it first (`celigo recycle-bin purge <connectionId>`). An iClient delete is permanent.
 
 ### 3. Reference from the connection
 
-Set `_iClientId` on the connection with `connections update` (it isn't a `set` field), then authorize the connection:
+Set `_iClientId` on the connection with `connections update` (it isn't a `set` field, so this is a full update with every secret re-entered -- see Writes above), then authorize the connection:
 
 ```bash
 celigo connections authorize <connectionId>

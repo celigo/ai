@@ -6,7 +6,7 @@ The commands for each step of How to Build a Flow, then for each Flow Operation.
 
 - `celigo <type> set <id> key=value [key2=value2 ...]` changes the named fields and keeps the rest. When every field is on the type's PATCH whitelist it sends one JSON Patch; otherwise it does the GET, edits the fields, and PUTs the complete document back for you. The flows whitelist is `name`, `description`, `aiDescription`, `disabled`, `runPageGeneratorsInParallel`, `logging.debugUntil`, `logging.mode`, `schedule`, and `timezone` from CLI 2026.10.1; 2026.9.x and earlier list five schedule sub-paths in place of the last two (see step 8). Exports whitelist `debugUntil` and `assistantMetadata`, imports `debugUntil` -- every other field goes through GET + PUT.
 - Dot and index paths reach nested fields (`pageGenerators[0].schedule`, `routers[0].branches[1].pageProcessors[0]._importId`). Values parse as JSON with a string fallback, so `disabled=false` is a boolean and `'_runNextFlowIds=["<flowId>"]'` an array. `key=null` removes a field; `content=file://./hook.js` reads a value from a file.
-- `celigo <type> update <id> < doc.json` PUTs exactly the document you pipe in, so omitted fields are erased -- GET it first. It refuses a body that still carries masked `******` credentials copied from a GET unless you pass `--force` -- a mask sent back keeps the stored secret, but leaving a secret field out clears it -- and `set` on connections and iClients refuses any field that isn't whitelisted.
+- `celigo <type> update <id> < doc.json` PUTs exactly the document you pipe in, so omitted fields are erased -- GET it first. A connection, iClient, or stack update carries every secret in plaintext: never send the masked `******` a GET returned, never leave a secret field out to keep it, and never pass `--force` to get a mask through. If `update` refuses a body because it still carries a mask, replace the mask with the real value. `set` on connections and iClients refuses any field that isn't whitelisted.
 - On an Integration App's document (`_connectorId` set), the platform answers 200 to a PUT but keeps its own value for every field the app locks. `set` and `update` name those fields on stderr ("the Integration App locks it") and exit 1.
 
 ## 1. Plan the flow
@@ -118,7 +118,7 @@ Both go through GET + PUT and replace the whole list -- include the ids already 
 celigo flows create < flow.json                                          # the body carries "disabled": true
 celigo flows get <flowId>                                                # verify the structure
 celigo flows test-run <flowId> --export <exportId>                       # one page from that generator; the flow may be enabled or disabled
-celigo flows test-run-step-results <flowId> <runId> <exportOrImportId>  # per-stage input, output, and errors
+celigo flows test-run-step-results <flowId> <runId> <stepId>            # per-stage input, output, and errors
 celigo flows set <flowId> disabled=false                                 # enable: one PATCH
 ```
 
@@ -148,7 +148,7 @@ celigo flows set <flowId> key=value [key2=value2 ...]
 celigo flows delete <flowId>
 ```
 
-`flows list` narrows with `--integration <integrationId>` and `--name <substring>`. `flows delete` asks for confirmation unless you pass `-y`. It's refused while another flow lists this one in `_runNextFlowIds` (`flows dependencies` names it), and it leaves the flow's exports and imports: delete those on their own once `exports dependencies` / `imports dependencies` shows nothing else uses them.
+`flows list` narrows with `--integration <integrationId>` and `--name <substring>`, or by state with `--disabled` (only flows with `disabled: true`) or, from CLI 2026.12.1, `--enabled` (only flows that are not disabled; it sends `disabled=false`). The two together are refused before any request, and, like `--disabled`, `--enabled` is refused with `--integration`. `flows delete` asks for confirmation unless you pass `-y`. It's refused while another flow lists this one in `_runNextFlowIds` (`flows dependencies` names it), and it leaves the flow's exports and imports: delete those on their own once `exports dependencies` / `imports dependencies` shows nothing else uses them.
 
 To see a branching flow in execution order, render the graph Flow Builder draws -- offline, from a file (steps shown by id) or, inside a tree pulled with `celigo pull`, as `celigo flows graph <flowId>` (steps named):
 
@@ -166,13 +166,13 @@ celigo flows run-stats <flowId>            # run times over the last 30 days, wi
 echo '{"type":"long-runtime","_flowId":"<flowId>","longRuntime":{"thresholdMinutes":30},"_recipientEmails":["<email>"]}' | celigo alerts create
 ```
 
-The delta-window flags are `--start-time` and `--end-time` -- `flows run` has no `--start-date` or `--end-date`. They set this run's `lastExportDateTime` and `currentExportDateTime`. `--export-ids` is a comma-separated list of the page generators to run; a listener among them (webhook, NetSuite or Salesforce real-time, CDC or topic) is refused with 422 `The realtime export <id> of type <type> cannot be queued`, since listeners run only on their own events, and a run without the flag starts every page generator that isn't a listener. The flow must be enabled. Jobs keep running for a few seconds after `cancel-jobs` returns. `run-stats` suggests a threshold (the p99 run time, rounded up, at least 5 minutes) once a flow has three completed runs. An alert recipient who isn't a user of the account yet is invited, and the API answers 403 when the account doesn't have proactive alerts.
+The delta-window flags are `--start-time` and `--end-time` -- `flows run` has no `--start-date` or `--end-date`. They set this run's `lastExportDateTime` and `currentExportDateTime`. Each takes a full calendar date (`YYYY-MM-DD`, read as midnight UTC) or a timestamp whose zone is `Z` or an offset; from CLI 2026.12.2 a time with no zone, a month or a year alone, a date not in ISO 8601 form, or a day the calendar doesn't have is refused before the run. Alone, `--start-time` ends the window at the run's start; alone, `--end-time` starts each delta source that has a checkpoint or `startDate` where a run with no dates starts it (with neither, it starts no later than `--end-time`). Each source of the flow keeps its own checkpoint, where its next run as a delta export starts (less `lagOffset`) unless given `--start-time`. `--export-ids` is a comma-separated list of the page generators to run; a listener among them (webhook, NetSuite or Salesforce real-time, CDC or topic) is refused with 422 `The realtime export <id> of type <type> cannot be queued`, since listeners run only on their own events, and a run without the flag starts every page generator that isn't a listener. The flow must be enabled. A run or a test run of a flow saved without a page generator, or with page generators and nothing after them, answers 404 (`Flow not found` on a run), the same as an id nothing holds, and from CLI 2026.12.2 its hint says so: when `celigo flows get <flowId>` returns the flow, add the missing part. Jobs keep running for a few seconds after `cancel-jobs` returns. `run-stats` suggests a threshold (the p99 run time, rounded up, at least 5 minutes) once a flow has three completed runs. An alert recipient who isn't a user of the account yet is invited, and the API answers 403 when the account doesn't have proactive alerts.
 
 ### Test run
 
 ```bash
 celigo flows test-run <flowId> --export <exportId>
-celigo flows test-run-step-results <flowId> <runId> <exportOrImportId>
+celigo flows test-run-step-results <flowId> <runId> <stepId>
 ```
 
 For flows, `--export` (one page generator) is required. The flow may be enabled or disabled -- an enabled flow's test run answers 200 and runs (live-verified 2026-10-14; CLI 2026.9.x's help still says it must be disabled). `test-run` returns the stage names per step (`metadata`), the test `flowJob` (its `_id` is the `runId`), and `childJobs`.
@@ -210,11 +210,11 @@ celigo flows delete-resolved-errors <flowId> <exportOrImportId> [errorIds] [-y]
 celigo flows error <flowId> <exportOrImportId> <errorId> [--retry-data] [--request-detail]
 celigo flows update-error-data <flowId> <exportOrImportId> <errorId> < data.json
 celigo flows tag-errors <flowId> <exportOrImportId> < tags.json
-celigo flows error-summary <flowId>
+celigo flows error-summary <flowId> [--tool-import-id <toolStepId>]
 celigo flows error-analysis <flowId> <exportOrImportId> [--limit <n>]
 ```
 
-Ids are comma-separated. Leaving them out acts on every open error of the step (every resolved one for `delete-resolved-errors`) after a confirmation that `-y` skips. `retry-errors` takes `retryDataKey`s, not `errorId`s. `error-analysis` groups at most `--limit` errors (default 100) -- raise it for a step with thousands. `tag-errors` reads `{"errors":[{"id":"<errorId>","rdk":"<retryDataKey>"}],"tagIds":["<tagId>"]}`. Retries write to the destination system. To have a user notified about a flow: `celigo notifications subscribe --user <email> --flow <flowId>`. The flow's own error-handling settings are fields -- step 9.
+Ids are comma-separated. Leaving them out acts on every open error of the step (every resolved one for `delete-resolved-errors`) after a confirmation that `-y` skips. `retry-errors` takes `retryDataKey`s, not `errorId`s. `error-analysis` groups at most `--limit` errors (default 100) -- raise it for a step with thousands. A Tool step's row in `error-summary` counts the open errors of its whole tool chain, but the errors are listed under the step inside the tool that failed: from CLI 2026.12.1, pass `--tool-import-id` with the Tool step's id for the chain's per-step counts, then read that step's errors with `celigo flows errors <flowId> <stepId>`. Each Tool level of the chain has two more rows, `toolStage` `input` and `output`, for the errors at the tool's two ends. A Tool step nested inside another tool answers no rows: pass the flow's own Tool step. `tag-errors` reads `{"errors":[{"id":"<errorId>","rdk":"<retryDataKey>"}],"tagIds":["<tagId>"]}`. Retries write to the destination system. To have a user notified about a flow: `celigo notifications subscribe --user <email> --flow <flowId>`. The flow's own error-handling settings are fields -- step 9.
 
 ### Debug
 
@@ -235,7 +235,7 @@ celigo flows delete-execution-logs <flowId> --started-gte <iso> --started-lte <i
 ### Read the delta checkpoint
 
 ```bash
-celigo flows last-export-date <flowId>
+celigo flows last-export-date <flowId>    # the checkpoint of the flow's first source; each source keeps its own
 ```
 
 ### Organize with flow groups

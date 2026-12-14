@@ -6,7 +6,8 @@ API:
     - lastModified
   description: |-
     API resource. Shape varies by mode: builder-mode APIs carry `type`, `version`,
-    `disabled`, and `builder`; script-mode APIs additionally carry `script` plus
+    `disabled`, and `builder` (an API whose `disabled` flag is unset reads back with no
+    `disabled` key); script-mode APIs additionally carry `script` plus
     top-level `_scriptId` / `function` copies. Legacy script APIs (pre-builder era)
     omit `type`, `version`, `disabled`, and `builder` entirely.
   allOf:

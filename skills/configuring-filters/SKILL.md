@@ -230,11 +230,11 @@ celigo processors invoke filter --file filter-test.json
 
 # An export's output filter: preview the document, or invoke the saved export by id
 celigo exports invoke --file export.json   # stages ... transform, outputFilter, preSavePageHook
-celigo exports invoke <id>                 # records only, after the filter
+celigo exports invoke <id>                 # records only, after the filter; a Celigo Storage file export with file.skipDelete: false consumes the file
 
 # Any step in its flow: imports send nothing in a test run (lookups still call their source)
 celigo flows test-run <flowId> --export <exportId>
-celigo flows test-run-step-results <flowId> <runId> <exportOrImportId>
+celigo flows test-run-step-results <flowId> <runId> <stepId>
 ```
 
 In a preview or a test run, the export's `outputFilter` stage marks each record it drops `isIgnored: true`; a test run's `runId` is its `flowJob._id`. For branch filters, a test run's router stage lists the branches each record took ([building-flows > Branching Flows](../building-flows/SKILL.md#branching-flows)). The Celigo MCP server has no tool for the processor, previews or test runs: use the CLI or the REST routes.
@@ -267,7 +267,7 @@ celigo imports set <id> filter=null
 
 # Test
 celigo processors invoke filter --file filter-test.json
-celigo exports invoke <id>
+celigo exports invoke <id>                 # a Celigo Storage file export with file.skipDelete: false consumes the file
 celigo flows test-run <flowId> --export <exportId>
 celigo flows run <flowId> -y
 ```

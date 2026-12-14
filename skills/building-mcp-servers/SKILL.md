@@ -14,7 +14,7 @@ An MCP server is a **Model Context Protocol endpoint** that exposes Celigo Tools
 - **API selection** -- which builder-mode API resources to expose (script-mode APIs are not supported)
 - **Prompts, files and proxies** -- inline prompt templates (`prompts[]`), Celigo Storage files (`resources[]`), and an upstream MCP server's capabilities (`upstreamMcpConnections[]`)
 - **Annotations** -- MCP-standard behavior hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`) that help AI agents decide when and how to call a tool
-- **Overrides** -- per-server connection bindings for a tool's steps. Every tool entry needs one for each step, and they're the only overrides that change what a call does
+- **Overrides** -- per-server connection bindings for a tool's steps. Every tool entry needs one for each connection its steps were authored on, and they're the only overrides that change what a call does
 - **Name uniqueness** -- tool names must be unique across all `tools[]` and `apis[]` entries within the server
 
 MCP servers support configurable **authentication** of their own -- Celigo OAuth (the recommended choice, which you must turn on explicitly with `oauth: {useCeligoOauth: true}`), an external IdP, or static API tokens, gated by `mcp:read` / `mcp:write` scopes -- plus optional traffic limits and an IP network policy (see [Authentication and Scoping](#authentication-and-scoping)). Outbound calls to external systems use the connections referenced by the underlying tools and APIs.
@@ -27,7 +27,7 @@ A server publishes four kinds of entries, and can relay another MCP server's cap
 
 ### Tool Entries (`tools[]`)
 
-Reference Celigo Tool resources. Each tool becomes an MCP tool endpoint. The tool's `input.schema` must have `type: "object"` at the root to comply with the MCP specification. Tool entries support annotations (behavior hints) and need overrides that bind each of the Tool's steps to a connection for this server.
+Reference Celigo Tool resources. Each tool becomes an MCP tool endpoint. The tool's `input.schema` must have `type: "object"` at the root to comply with the MCP specification. Tool entries support annotations (behavior hints) and need overrides that bind each connection the Tool's steps were authored on to the connection to use on this server.
 
 ### API Entries (`apis[]`)
 
@@ -68,7 +68,7 @@ Every MCP server needs at minimum:
 - `name` -- human-readable label
 - `relativeURI` -- unique URI path segment (must start with `/`, single segment, alphanumeric + underscores + hyphens)
 
-Each tool entry needs: `_toolId`, `name`, `disabled: false`, and a binding for each of the Tool's steps (see [step 6](#6-configure-overrides-tool-entries-only))
+Each tool entry needs: `_toolId`, `name`, `disabled: false`, and an `overrides.connections[]` pair for each connection the Tool's steps were authored on (see [step 6](#6-configure-overrides-tool-entries-only))
 
 Each API entry needs: `_apiId`, `name`, `disabled: false`
 
@@ -171,7 +171,7 @@ Annotations are hints only -- they are not enforced by the server.
 
 ### 6. Configure overrides (tool entries only)
 
-A Tool's steps run on a server only after the server's entry binds them. Give each export or import step in the Tool (its `routers[].branches[].pageProcessors[]`, from `celigo tools get <toolId>`) its own entry in `overrides.exports[]` or `overrides.imports[]`: `_abstractId` and `_id` are both the step's `_exportId` or `_importId`, and `_connectionId` is the connection the step runs on for this server -- its own, or another one to use instead. Bind the instance of each system this server is meant to reach: follow the server's existing bindings, and when several online connections to the same application could serve, ask which one.
+A Tool's steps run on a server only after the server's entry binds the connections they use. The binding is the entry's `overrides.connections[]`: one `{_abstractId, _id}` pair for each connection the Tool's steps were authored on (`celigo tools connections <toolId>` lists them). `_abstractId` is the authored connection and `_id` the one the steps run on for this server -- the same id when this server uses that connection as it is (an identity pair), another connection's id to run every step that uses it there instead. Bind the instance of each system this server is meant to reach: follow the server's existing bindings, and when several online connections to the same application could serve, ask which one.
 
 ```json
 {
@@ -179,14 +179,16 @@ A Tool's steps run on a server only after the server's entry binds them. Give ea
   "name": "get_customer",
   "disabled": false,
   "overrides": {
-    "exports": [
-      {"_abstractId": "<step's _exportId>", "_id": "<step's _exportId>", "_connectionId": "<connection id>"}
+    "connections": [
+      {"_abstractId": "<connection the steps were authored on>", "_id": "<connection to use on this server>"}
     ]
   }
 }
 ```
 
-Saving doesn't check the bindings; the call does. A tool with an unbound step fails every call with `Missing connection overrides. The following connection IDs must be overridden: …`. A `connections[]` pair that re-maps a connection to a *different* one also binds the steps that use it (a step entry's `_connectionId` wins over a pair), but an identity pair, the same id as `_abstractId` and `_id`, counts as no binding. Export steps are the case confirmed on a running server, so after binding import steps the same way, check the tool with one call from an MCP client.
+Write the pairs even when nothing is remapped. The integrator.io UI reads only the pairs: a tool entry whose pairs don't cover each of the Tool's connections with a non-empty `_id` shows **Configure connection** on the server's Capabilities tab, and saving the server from the UI rewrites every entry's overrides as its pairs alone. Saving doesn't check the bindings; the call does. A connection with no pair fails every call with `Missing connection overrides. The following connection IDs must be overridden: …` unless each step that uses it has a step entry of its own -- and a connection that belongs to no one step, such as the MCP connection an AI agent step's tools come from, is bound by a pair or not at all.
+
+A step entry binds one step that must run on a different connection from its siblings, and is written in addition to the pairs, never instead of them (the UI neither reads nor keeps it): in `overrides.exports[]`, `{"_abstractId": "<step's _exportId>", "_id": "<step's _exportId>", "_connectionId": "<connection id>"}`; in `overrides.imports[]`, the same without `_id`. The step entry's `_connectionId` wins over the pair for that step. Always give a step entry a `_connectionId`: an `exports[]` entry with `_id` but no `_connectionId` pins the step to its authored connection, so a pair that remaps that connection skips it. A pair's `requiresEndUserCredentials: true` counts the same as the flag on the server's `connections[]` ([Whose login a call uses](#whose-login-a-call-uses)). After binding, check the tool with one call from an MCP client.
 
 Only connection bindings take effect. The other override fields -- an export's response mapping, page size, type, or retry and failure settings, and a router's name, strategy or branch filters -- save but don't change what a call does, and the import-side ones can't be relied on either. When one server needs different logic, publish a variant Tool.
 
@@ -208,7 +210,7 @@ A server created enabled, with Celigo sign-in, one read-only tool and a capabili
     "disabled": false,
     "annotations": {"readOnlyHint": true},
     "overrides": {
-      "exports": [{"_abstractId": "<step's _exportId>", "_id": "<step's _exportId>", "_connectionId": "<connection id>"}]
+      "connections": [{"_abstractId": "<connection the steps were authored on>", "_id": "<connection to use on this server>"}]
     }
   }],
   "permissionSets": [{"name": "Order desk readers", "accessLevel": "read", "_toolIds": ["<toolId>"]}]
@@ -238,7 +240,7 @@ Deciding who can call a server is the second design decision after deciding what
 ### Authentication modes
 
 - **Celigo OAuth** (`oauth: {useCeligoOauth: true}`) -- the identity provider to choose for most servers, but not one the platform applies for you: a server saved without an `oauth` block (or with `oauth: {}`) has no OAuth sign-in at all, so OAuth clients can't connect to it. Consumers authenticate with their Celigo credentials (routed to your SSO provider automatically if the account has SSO). Only this mode supports **per-user downstream connections**, which apply only to connections you mark (see [Whose login a call uses](#whose-login-a-call-uses)), and an explicit **Users list** on the server's Access tab.
-- **External IdP (external OAuth)** -- validates OAuth tokens issued by your own identity provider (Auth0, Okta, etc.), set up one of two ways: point `oauth._mcpOAuthProviderId` at an account-level **MCP OAuth provider**, which holds the issuer URL, audience, required scopes and validation settings and can serve many servers (`celigo mcp-oauth-providers create`; deleting a provider removes OAuth from every server that references it), or set `issuerURL` and `audience` on the server's own `oauth` block (both or neither). Tokens are checked against the issuer's JWKS, or by RFC 7662 introspection when `useIntrospection` is `true` -- that requires `clientId` and uses `clientSecret` (a `******` sent back keeps the stored secret). With External, the Users list is not shown and per-user downstream connections are not available. Provider limits to check first: Auth0 requires the *Resource Parameter Compatibility Profile* on its application, and Microsoft Entra ID and Google Identity are not currently supported for MCP OAuth.
+- **External IdP (external OAuth)** -- validates OAuth tokens issued by your own identity provider (Auth0, Okta, etc.), set up one of two ways: point `oauth._mcpOAuthProviderId` at an account-level **MCP OAuth provider**, which holds the issuer URL, audience, required scopes and validation settings and can serve many servers (`celigo mcp-oauth-providers create`; deleting a provider removes OAuth from every server that references it), or set `issuerURL` and `audience` on the server's own `oauth` block (both or neither). Tokens are checked against the issuer's JWKS, or by RFC 7662 introspection when `useIntrospection` is `true` -- that requires `clientId` and uses `clientSecret` (on a full update, re-enter it in plaintext rather than sending back the `******` a read returns). With External, the Users list is not shown and per-user downstream connections are not available. Provider limits to check first: Auth0 requires the *Resource Parameter Compatibility Profile* on its application, and Microsoft Entra ID and Google Identity are not currently supported for MCP OAuth.
 - **API tokens** -- static bearer tokens the consumer sends on every request. Created on the server (they also appear in the account's global API tokens list) with a name, optional description, and an auto-purge window. The value stays masked (`******`) in every API response -- only the UI's show-token action reveals it, to people who may manage the token -- so never paste it into chat. Right for service-to-service callers, legacy clients that can't do OAuth, short-lived access, or as a fallback alongside OAuth. API tokens aren't checked for `mcp:read` or `mcp:write`: a token caller can call every entry the server exposes, so the server's entries are the only way to narrow what it reaches.
 
 The `oauth` block takes exactly one of the three: `useCeligoOauth`, `_mcpOAuthProviderId`, or inline `issuerURL` and `audience`.
@@ -289,6 +291,12 @@ A call over a limit isn't run and isn't counted: the client gets HTTP 429 with `
 
 `_networkPolicyId` points the server at a network policy -- an IP allow and deny list -- that every MCP request to it must pass. Use a policy from the server's own environment (otherwise 422 `invalid_ref`). A full update that omits `_networkPolicyId` keeps it; clear it with a patch `remove` (`celigo mcp-servers set <id> _networkPolicyId=null`) or `null` on a full update. Force-deleting the policy clears it from the server without an entry in the server's audit log. Creating policies, how allow and deny lists combine, and avoiding lockout: [managing-network-policies](../managing-network-policies/SKILL.md).
 
+### Listing in the account's MCP registry
+
+The account's MCP registry (MCP Registry v0.1, at `<API host>/mcp/<account alias>/registry`) lists the servers a caller can connect to, each entry with the server's `server.name`, title, description and `remotes[].url`, the URL an AI client connects to. It's read-only and grants nothing: it lists every enabled server for a full-access API token, the account owner and administrators, the selected servers for a custom-scoped token and the granted ones for everyone else, and never a disabled, deleted or sandbox server. `celigo mcp-servers registry` reads it on the profile's `account_alias` (or `--alias`) and names the registry URL on stderr. The registry isn't an MCP server: give an AI client a server's own `remotes[].url`, and a registry-aware client the registry URL.
+
+`celigo mcp-servers set <id> showInPublicRegistry=true` publishes a server. Once the account's registry is public (Make the registry public, in the account's AI settings), the registry lists a published server, while it is enabled, to every caller, a caller with no credential included; each entry's `_meta["io.celigo.registry/entry"].visibility` then reads `public` or `entitled`. On a private registry the value is stored and changes nothing. The server must be enabled before and after the change, or it fails with 422 `invalid_request`, so create a published server with `disabled: false`; disabling it later hides it until it's enabled again. From CLI 2026.12.1, `showInPublicRegistry=true|false` is one atomic patch, so it doesn't wait on the approval of a changed upstream definition, which only a full update carries; older CLIs send the whole server back.
+
 ## CLI Commands
 
 ```bash
@@ -311,6 +319,10 @@ celigo mcp-servers audit <id>
 celigo mcp-servers dependencies <id>
 celigo mcp-servers download <id> [-o <file.zip>]
 celigo mcp-servers install-template <templateId>
+
+# MCP registry: what callers are shown, and publishing a server
+celigo mcp-servers registry [--alias <alias>]
+celigo mcp-servers set <id> showInPublicRegistry=true
 
 # External sign-in that servers share
 celigo mcp-oauth-providers list
@@ -342,7 +354,7 @@ Before creating or updating an MCP server, verify:
 - [ ] Tool entries referencing Tools verify that the tool's `input.schema` has `type: "object"` at root
 - [ ] Every tool, API and resource entry meant to be served has `disabled: false` (they default to disabled), every prompt not ready to serve has `disabled: true` (prompts default to enabled), and at least one item is enabled before or with the server
 - [ ] Each resource names an active Celigo Storage file -- not a folder, not still `pending` -- each file once, and the server isn't a sandbox server
-- [ ] Every tool entry binds each of the Tool's steps with its own `overrides.exports[]` or `overrides.imports[]` entry -- an identity `connections[]` pair doesn't count
+- [ ] Every tool entry has an `overrides.connections[]` pair, with a non-empty `_id`, for each connection the Tool's steps were authored on (`celigo tools connections <toolId>`); `overrides.exports[]` and `overrides.imports[]` entries only add to the pairs
 - [ ] OAuth clients will connect: `oauth` is set explicitly (`useCeligoOauth: true`, or an external provider) -- a server with no `oauth` block has no OAuth sign-in
 - [ ] Each capability set is `{name, _toolIds: [...]}` (and `_apiIds`, `_promptIds`, `_resourceIds`), listing ids of items already on the server
 - [ ] With Celigo OAuth, the people meant to use the server hold grants covering every kind it exposes, checked with `celigo mcp-servers effective-access <id>`
@@ -354,7 +366,7 @@ Before creating or updating an MCP server, verify:
 
 ## Gotchas
 
-1. **A full update clears every array you leave out.** A PUT (`celigo mcp-servers update`) replaces each array it sends and empties each one it omits -- `tools`, `apis`, `prompts`, `resources`, `connections`, capability sets (`permissionSets`) and traffic limits (`policies`) -- without an error; `upstreamMcpConnections`, `_networkPolicyId` and `logging` are the exceptions and keep their stored value when omitted. Patch the name, enabled state, traffic limits and network policy; for anything else, send the complete document back with every `_id` intact. Grants point at a capability set by its `_id`: a set sent back without it keeps the `_id` only while its name still matches (ignoring case), and a set that disappears -- left out, or renamed without its `_id` -- has every `pset:` grant rewritten into its members' own capabilities, which then no longer follow the set ([managing-end-users > 6. Grant through capability sets](../managing-end-users/SKILL.md#6-grant-through-capability-sets)). `celigo mcp-servers set` does both: it patches those four fields and round-trips the full document for any other.
+1. **A full update clears every array you leave out.** A PUT (`celigo mcp-servers update`) replaces each array it sends and empties each one it omits -- `tools`, `apis`, `prompts`, `resources`, `connections`, capability sets (`permissionSets`) and traffic limits (`policies`) -- without an error; `upstreamMcpConnections`, `_networkPolicyId` and `logging` are the exceptions and keep their stored value when omitted. Patch the name, enabled state, traffic limits and network policy; for anything else, send the complete document back with every `_id` intact, and with any `oauth.clientSecret` re-entered in plaintext, never sent back as `******`. Grants point at a capability set by its `_id`: a set sent back without it keeps the `_id` only while its name still matches (ignoring case), and a set that disappears -- left out, or renamed without its `_id` -- has every `pset:` grant rewritten into its members' own capabilities, which then no longer follow the set ([managing-end-users > 6. Grant through capability sets](../managing-end-users/SKILL.md#6-grant-through-capability-sets)). `celigo mcp-servers set` does both: it patches those four fields and round-trips the full document for any other.
 2. **Script-mode and legacy APIs cannot be exposed.** Only `type: "builder"` APIs work in MCP servers. If you get a validation error on an API entry, verify the referenced API has `type: "builder"` set.
 3. **Tool input schema must be `type: "object"`.** The MCP specification requires tool inputs to be JSON objects. The Tool itself saves with any root type (`array`, `string`), but adding it to a server is refused: "Tool '<id>' cannot be added to MCP server. MCP specification requires the tool input schema type to be 'object'."
 4. **Annotations are hints, not enforcement.** Setting `readOnlyHint: true` does not prevent the tool from writing data. The AI agent may ignore annotations entirely.
@@ -364,6 +376,7 @@ Before creating or updating an MCP server, verify:
 8. **Where calls show up.** Calls are in the server's request log, in the integrator.io UI (on production, `celigo platform get v1/mcpservers/<id>/logs` reads it too; the route isn't in the published API reference yet). A published Tool's runs are in its request history with invoker type `mcp` (`celigo tools request-history <toolId> --invoker-type mcp`) if the account has the Tool-logging entitlement. Configuration changes are in the server's audit log (`celigo mcp-servers audit <id>`) -- except enabling or disabling it with a patch, which isn't recorded today. The server's `logging.mode` is `basic` unless set (`standard`, `detailed` and `noLogging` are the others). There's no preview or test route for a server: test with a real client ([step 8](#8-go-live-the-url-and-a-real-client)).
 9. **MCP server and MCP connection are opposite things -- a proxy joins them.** An MCP *server* (this resource) publishes your capabilities outward, so external MCP clients call in. An MCP *connection* is a separate Connection resource (`type: "mcp"`) that consumes an external MCP server, so Celigo calls out. They share the word "MCP" and are configured in different places -- confusing the two is a common mistake here. If the goal is to wire Celigo to consume someone else's MCP server, reach for an MCP connection, not this resource; to hand that server's tools on to your own clients, attach the connection to a server as a proxy ([Proxied MCP Servers](#proxied-mcp-servers-upstreammcpconnections)).
 10. **Every invocation counts as one MCP call.** Each tool or API invocation counts against the account's MCP entitlement, including failed calls -- a 500 still consumes a call -- and usage is aggregated across all MCP servers in the account. The entitlement only sends threshold notifications; it never blocks. A server's own traffic limits do block, with 429 ([Traffic limits](#traffic-limits)), so aggressive consumer-side retries both inflate usage and trip them.
+11. **The UI binds through `overrides.connections[]` pairs only.** A tool entry bound through `overrides.exports[]` and `overrides.imports[]` entries alone runs, but shows **Configure connection** on the server's Capabilities tab, and a save from the UI replaces its overrides with pairs and drops the step entries. Write the pairs first, and add a step entry only for a step that must differ ([step 6](#6-configure-overrides-tool-entries-only)).
 
 ## Common Errors
 
@@ -395,7 +408,8 @@ Before creating or updating an MCP server, verify:
 | Signed in, but a tool is missing or every call is refused | Under Celigo OAuth, no grant covers that kind of entry on this server for that person | Read `celigo mcp-servers effective-access <id>` and grant the missing kind ([Who may use the server](#who-may-use-the-server)) |
 | A workspace user who isn't an administrator signs in, then every request is refused | Grants come from an end-user record, and they have none | Invite them as an end user and grant the server ([managing-end-users](../managing-end-users/SKILL.md)) |
 | 403 `insufficient_scope` on `tools/call`, while listing works | The token has only `mcp:read`, or the server's `oauth.scopes` lists only `mcp:read` | Every tool call needs `mcp:write`: have the client request it, or add it to the server's (or provider's) scopes ([Scopes](#scopes----mcpread-vs-mcpwrite)) |
-| Every call to a tool fails with `Missing connection overrides. The following connection IDs must be overridden: …` | A step in the Tool has no binding on this server; an identity `connections[]` pair doesn't count | Add an `overrides.exports[]` or `overrides.imports[]` entry for each step (see [step 6](#6-configure-overrides-tool-entries-only)) |
+| Every call to a tool fails with `Missing connection overrides. The following connection IDs must be overridden: …` | A connection the Tool's steps were authored on (the message names it) has no `overrides.connections[]` pair on this server, and not every step on it has a step entry | Add a pair for each connection `celigo tools connections <toolId>` lists -- identity or remap (see [step 6](#6-configure-overrides-tool-entries-only)) |
+| A tool's calls work, but the Capabilities tab shows **Configure connection** on it | The entry binds its steps through `overrides.exports[]` or `overrides.imports[]` alone; the UI reads only `overrides.connections[]` pairs | Add the pairs and keep any step entry that must differ; a UI save would otherwise drop the step entries (see [step 6](#6-configure-overrides-tool-entries-only)) |
 | One end user's calls fail on a connection while everyone else's work | The connection requires end-user credentials and that person hasn't supplied theirs (there's no fallback) | Have them connect on the MCP setup page; `celigo mcp-servers connections <id> --end-users` lists who has |
 | Callers see data that isn't theirs | Every caller runs on the bound connection's one login | Narrow each call with an identifier input, or require end-user credentials ([Whose login a call uses](#whose-login-a-call-uses)) |
 | 429 `Rate limit exceeded: <name>` or `Usage quota exceeded: <name>` | One of the server's traffic limits refused the call before the tool ran | Retry after `Retry-After`; raise or disable the policy if the limit is wrong ([Traffic limits](#traffic-limits)) |

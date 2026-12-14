@@ -76,10 +76,11 @@ Request:
     if: { properties: { adaptorType: { const: FTPExport } }, required: [adaptorType] }
     then: { required: [ftp] }
     else:
-      # AS2 listeners require `file` (parse settings), not `as2` — POST with only `file`
-      # returns 201, and typical AS2 exports have no `as2` object at all.
-      # Exception: webhook-mode AS2 listeners (`type: webhook`) receive raw payloads and
-      # carry no file parse settings, so they are not required to carry `file`.
+      # AS2 exports require `file` (parse settings), not `as2` — POST with only `file`
+      # returns 201 (saved with `type: webhook`), and typical AS2 exports have no `as2`
+      # object at all. Sent with `type: webhook`, an AS2 export also saves without `file`
+      # (the form's blob mode sends `as2.blob: true` and no `file`), so `file` is not
+      # required there; an AS2 export that parses carries `file` and `type: webhook` together.
       if: { properties: { adaptorType: { const: AS2Export } }, required: [adaptorType] }
       then:
         if:
@@ -103,8 +104,19 @@ Request:
                 if: { properties: { adaptorType: { const: JDBCExport } }, required: [adaptorType] }
                 then: { required: [jdbc] }
                 else:
+                  # A query export is 422-required to carry `rdbms`; a CDC listener
+                  # (`type: stream`) must carry `cdc`, and SQL Server and MySQL listeners
+                  # save without any `rdbms` object. PostgreSQL additionally requires
+                  # `rdbms.tables` or `cdc.publicationName`, a rule keyed on the
+                  # connection's engine, which the export document does not carry — it
+                  # is documented on those two fields, not encoded here.
                   if: { properties: { adaptorType: { const: RDBMSExport } }, required: [adaptorType] }
-                  then: { required: [rdbms] }
+                  then:
+                    if: { properties: { type: { const: stream } }, required: [type] }
+                    then:
+                      required: [cdc]
+                    else:
+                      required: [rdbms]
                   else:
                     # A MongoDB find export is 422-required to carry `mongodb.method` and
                     # `mongodb.collection`; a change-stream listener (`type: stream`) needs
@@ -139,15 +151,10 @@ Request:
                               if: { properties: { adaptorType: { const: RESTExport } }, required: [adaptorType] }
                               then: { required: [http] }
                               else:
-                                # Event Streams listener: the API saves a TopicExport with an
-                                # empty `topic` (defaults only); the topic binding is the form's rule.
+                                # Event Streams listener: the API refuses a TopicExport without
+                                # topic._topicId (422 missing_required_field), with or without `topic`.
                                 if: { properties: { adaptorType: { const: TopicExport } }, required: [adaptorType] }
                                 then:
-                                  x-celigo-ui-override: >-
-                                    Required by the Event Streams listener form
-                                    (fieldDefinitions/resources/exports/export.js: 'topic._topicId' is
-                                    required:true). Encoded to mirror the form so builders produce
-                                    listeners that are bound to a topic.
                                   required: [topic]
                                   properties:
                                     topic:

@@ -112,7 +112,7 @@ Before creating exports, imports, or connections, retrieve field schemas:
 ## Important Rules
 
 - **`adaptorType` is case-sensitive.** Use `HTTPExport`, not `httpExport`. Use `NetSuiteDistributedImport`, not `netsuitedistributedimport`.
-- **PUT erases omitted fields.** `upsert_*` with `_id` is a full-document replace. Always fetch first (`list_*` with `_id`), modify, then upsert the complete object.
+- **PUT erases omitted fields.** `upsert_*` with `_id` is a full-document replace. Always fetch first (`list_*` with `_id`), modify, then upsert the complete object. A fetch returns stored secrets as `******`: on a resource that holds secrets, re-enter each one in plaintext and never send the mask back.
 - **Create flows with `disabled: true`.** An enabled flow with a schedule runs immediately. Enable only after verification.
 - **Read back after every write.** Fetch the resource (`list_<type>` with `_id`) and check the fields you changed: some writes succeed without changing anything, such as a flow's `logging` outside a patch, read-only fields, and fields an Integration App locks.
 - **Schedule is 6-field cron with seconds.** Format: `"? */5 * * * *"`. The first field is always `?`.
@@ -127,5 +127,5 @@ When a user asks for a vague concept, route to one of the concrete tools:
 - **"Connector schema"** — use `get_schema` with `target='connector'` (HTTP connector id/name) or the same target with a connection `_id` for native application metadata (NetSuite, Salesforce, databases, etc.). Use `target='connector_openapi'` for the OpenAPI fragment.
 - **"Debug log" / "execution log"** — use `list_execution_logs` for what one run captured (flow `_id` + `_jobId`; what it holds depends on the run's own `logMode`, not on the flow's current setting). There is no separate connection traffic-capture tool in the current catalog.
 - **"Dashboard stats" / "current jobs"** — use `list_current_jobs` for what is queued or running now, and `list_flow_runs` with a scope filter (`_flowId` or `_integrationId`) and optional `status` for finished runs. There are no dashboard aggregate tools in the current catalog.
-- **"OpenAPI spec"** — read the `celigo://resources/api-reference` resource (this MCP server), the per-resource API reference at https://developer.celigo.com/api/api-reference, or the OpenAPI 3.2 specs published as the npm package `@celigo/api-specs`.
+- **"OpenAPI spec"** — read the `celigo://resources/api-reference` resource (this MCP server) or the canonical specs, published on npm as `@celigo/api-specs` (https://developer.celigo.com/api/using-the-api/openapi-specs).
 - **"Templates"** — use `list_marketplace` (and `install_template` to install). There is no `list_templates` tool.

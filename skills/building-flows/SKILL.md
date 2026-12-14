@@ -253,7 +253,7 @@ For each step, decide:
 
 ### 7. Build the flow JSON
 
-Reference the schemas listed in the Quick Reference above for exact field schemas. Every step in the document runs -- there's no comment or placeholder step -- so note planned work in the flow's `description` (up to 5,120 characters), not as a dummy step.
+Reference the schemas listed in the Quick Reference above for exact field schemas. Every step in the document runs -- there's no comment or placeholder step -- so note planned work in the flow's `description` (up to 5,120 characters), not as a dummy step. A resource description loses anything in angle brackets (`<YYYY-MM>/<YYYY-MM-DD>.json` is saved as `/.json`), so spell placeholders out.
 
 ### 8. Configure scheduling
 
@@ -280,7 +280,7 @@ Flow-level and per-step switches that change production behavior. APIs and tools
 
 ### 10. Configure chaining (if needed)
 
-- `_runNextFlowIds` -- trigger other flows when this one completes. The classic use is multi-stage pipelines: "after the customer-master sync finishes, run the orders sync." When a requirement says "X has to happen, *then* Y", chain two focused flows rather than building one big one. A flow listed here can't be deleted until the reference is removed (422 `dependencies_not_deleted`), and an abstract flow can't be listed
+- `_runNextFlowIds` -- trigger other flows when this one completes. The classic use is multi-stage pipelines: "after the customer-master sync finishes, run the orders sync." When a requirement says "X has to happen, *then* Y", chain two focused flows rather than building one big one -- except "stage files in Celigo Storage, then query them", where the next flow can start before the new file is queryable ([Storage Query > From a Flow](../managing-file-storage/references/storage-query.md#from-a-flow)). A flow listed here can't be deleted until the reference is removed (422 `dependencies_not_deleted`), and an abstract flow can't be listed
 - `_runNextExportIds` -- more granular: trigger specific exports inside other flows instead of the whole flow
 - **Set the chain on the upstream flow, and add to its list.** `_runNextFlowIds` lives on the flow that runs first and is a list that may already name other flows: add the new id and keep the entries already there -- writing a one-item list unchains the others. It can't be changed on its own, so it's a full update of the upstream flow
 - **What starts the next flow.** A run that completes starts it, even one that completed with record errors; a run that fails or is canceled doesn't
@@ -334,7 +334,7 @@ The operations on a flow beyond building it. Each reference lists its calls unde
 - **Change the structure** -- add a page generator (optionally with its own schedule, at a chosen position) or remove one; add or remove a page processor, at the top level or inside a router branch; replace one connection with another across every step
 - **Manage errors** -- list a step's open or resolved errors; resolve, retry, assign (to a user by email) or unassign, or tag them; delete resolved errors; read one error with its retry data and its HTTP request and response; edit an error's retry data before a retry; count open errors per step; group a step's errors by pattern
 - **Debug** -- read a step's captured HTTP requests and one request's detail, or delete them; arm and disarm execution logging; read a run's per-record execution logs, one record's stages, and one stage's data; delete the execution logs of a time range
-- **Read the delta checkpoint** -- the flow's last export date
+- **Read the delta checkpoint** -- the checkpoint of the flow's first source (each source keeps its own)
 - **Organize with flow groups** -- list an integration's flow groups, create one, assign flows to it, and remove one: move its flows out first, since a group that still holds flows survives being removed
 
 <!-- TIER:3 -->

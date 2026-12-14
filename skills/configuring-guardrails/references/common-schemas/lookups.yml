@@ -50,12 +50,16 @@ Lookups:
 
     Lookups can be referenced in:
 
-    1. **Field Mappings**: Direct use in field transformation configurations
+    1. **Field Mappings**: A mapping row names the lookup in its `lookupName`
 
-    2. **Handlebars Templates**: Use within templates with the syntax:
+    2. **Handlebars Templates**: Use within a template the step itself renders, such as
+       an HTTP import's request body, with the syntax:
        ```
        {{lookup 'lookupName' record.fieldName}}
        ```
+       A mapping row's `extract` is not such a template: on an HTTP import and in a
+       Transformation 2.0 rule, the call there wrote a placeholder instead of the
+       lookup's value.
 
     **Example usage**
 
@@ -87,8 +91,9 @@ Lookups:
         description: |
           Unique identifier for the lookup table within this configuration.
 
-          This name must be unique within the scope where the lookup is defined and is used to reference
-          the lookup in handlebars templates with the syntax {{lookup 'name' value}}.
+          This name must be unique within the scope where the lookup is defined. A mapping row
+          references the lookup with `lookupName`; a template the step itself renders references it
+          with the syntax {{lookup 'name' value}}.
 
           Choose descriptive names that indicate the transformation purpose, such as:
           - "countryCodeToName" for country code to full name conversion
@@ -145,7 +150,7 @@ Lookups:
           - Complex business logic lookup tables
 
           Format: 24-character hexadecimal string (MongoDB ObjectId)
-        format: objectid
+        format: objectId
         x-celigo-refModel: lookupcaches
         examples: ["60a2c4e6f321d800129a1a3c", "5f8d43a1b9e5a80011a35f2c"]
       extract:
@@ -191,11 +196,14 @@ Lookups:
         type: [string, 'null']
         description: |
           Default value to use when the source value is not found in the lookup map.
-          The platform stores `null` here when no default is configured.
+          `""`, `null` and an absent key are three stored states — the mapper's
+          *Use empty string as default value*, *Use null as default value* and
+          *Do nothing* — kept apart on save and read back as written; on an allowed
+          miss of a static map they write `""`, write `null`, or leave the field out.
 
           This value is used as a fallback when:
           1. The source value doesn't match any key in the map
-          2. allowFailures is true or omitted
+          2. allowFailures is true, or omitted on a static map
 
           Setting an appropriate default helps prevent flow failures due to unexpected
           values and provides predictable behavior for edge cases.
@@ -205,20 +213,27 @@ Lookups:
           - Original value indicators: "{Original Value}", "No mapping found"
           - Neutral values: "Other", "N/A", "Miscellaneous"
 
-          A save refuses a default together with an explicit `allowFailures: false`
-          (422 `Lookups with default set can not have allowFailures explicitly set to
-          false.`): a lookup either fails a miss (`allowFailures: false`, no default) or
-          falls back to its default.
+          A save refuses a non-empty default together with an explicit
+          `allowFailures: false` (422 `Lookups with default set can not have
+          allowFailures explicitly set to false.`). `allowFailures: false` fails the
+          miss even when `""` or `null` is stored (a static map: `lookup_error`,
+          nothing written); the default is used only on an allowed miss
+          (`allowFailures` true, or omitted on a static map).
         examples: ["Unknown", "Other", "N/A", "Unmapped Value", "{Original Value}"]
         x-celigo-ai-guidance:
           - >-
             Omit this field entirely when no fallback value is intended: a
             miss the lookup lets through then leaves the mapped field out,
             and `allowFailures: false` (which a save refuses alongside a
-            default) fails it. An empty string is a value, not "no default" — the
-            save accepts `default: ""`, and an allowed miss writes `""`.
+            non-empty default) fails it. An empty string is a value, not "no
+            default" — the save accepts `default: ""`, and an allowed miss of
+            a static map writes `""`. On an update, carry a stored `""` or
+            `null` through unchanged: it is the user's choice, and on an
+            allowed miss of a static map dropping it turns a written `""` /
+            `null` into an omitted field.
           - >-
-            A default sends every unmapped value with no error, so add the
+            On an allowed miss (`allowFailures` true, or omitted on a static map)
+            a default sends every unmapped value with no error, so add the
             missing key to the map when the destination needs the real value;
             keys match the extracted value exactly (case, spacing and suffixes
             count), and a save replaces the whole map.
@@ -250,9 +265,11 @@ Lookups:
           - All possible source values are known and controlled
           - Missing mappings indicate serious data problems that should be addressed
 
-          A default raises no error: records that miss go out with the default value and
-          nothing reports them. Use true only when that fallback is acceptable at the
-          destination, and set false explicitly when a missing value must stop the record.
+          On an allowed miss (`allowFailures` true, or omitted on a static map) a default
+          raises no error: records that miss go out with the default value and nothing
+          reports them. Use true only when that fallback is acceptable at the destination,
+          and set false explicitly when a missing value must stop the record — on a static
+          map, false fails the miss even when `""` or `null` is stored as the default.
         examples: [true, false]
         x-celigo-ai-guidance:
           - >-

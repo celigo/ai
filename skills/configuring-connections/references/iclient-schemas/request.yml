@@ -7,14 +7,24 @@ Request:
     `googleserviceaccount`, `awsIam`).
     For `custom_oauth2`, credentials go in the `oauth2` sub-object.
     Secrets (`clientSecret`, `privateKey`, and so on) come back masked
-    as `"******"`. Re-send that mask on update to keep the stored
-    secret; omitting it does not. Two providers differ. A Google
-    service account: `serviceAccountJSON` is not returned, and every
-    update must send the full key — the mask or an omission fails with
-    422 `invalid_json_key`. An Azure service principal: the stored
-    `clientSecret` or `certificate` is kept when its field is omitted
-    on update, and only a new value replaces it (`certificate` is never
-    returned, not even masked).
+    as `"******"` in responses (`googleserviceaccount.serviceAccountJSON`
+    and `azureserviceprincipal.certificate` are never returned, not even
+    masked). For security reasons, always re-enter secret/encrypted fields
+    in plaintext on every `PUT` request; do not echo the masked `"******"`
+    value from a `GET` response. For encrypted fields such as
+    `oauth2.password`, `oauth2.encrypted`, NetSuite, Salesforce, eBay,
+    Amazon MWS, and JWT secrets, an echoed `"******"` is not a way to keep
+    the stored secret: whether the server keeps it or stores the literal
+    string `"******"` in its place, breaking authentication, can't be
+    relied on. For a Google service account, every update must send the
+    full JSON key (omitting it or sending `"******"` fails with 422
+    `invalid_json_key`). Two credential sets are the exception for
+    omissions: NetSuite `netsuite.consumerKey` and `netsuite.consumerSecret`
+    keep their stored values when left out of a `PUT`, and an Azure service
+    principal keeps its stored `clientSecret`, `certificate`, or
+    `certificatePassword` when omitted on `PUT` (without switching
+    `authMethod`), where only a new plaintext value replaces it. For both,
+    still do not echo `"******"`.
   required:
     - provider
   allOf:

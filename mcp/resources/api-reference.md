@@ -5,13 +5,13 @@ description: >-
   Summary of the Celigo integrator.io public REST API v1 that backs the
   MCP tools. Organized by resource with paths, HTTP methods, and MCP
   tool-name mappings. Use this when you need to understand the underlying
-  API for a tool, or to discover endpoints/tools by resource. Points to
-  the published OpenAPI specs and the developer site's API reference.
+  API for a tool, or to discover endpoints/tools by resource. Links to
+  the authoritative OpenAPI specs, published on npm as @celigo/api-specs.
 mimeType: text/markdown
 ---
 # Celigo API Reference (OpenAPI v1)
 
-This resource summarizes the Celigo integrator.io public REST API (v1) that backs the Celigo MCP tools. The authoritative, machine-readable source is the OpenAPI 3.2 specs published as the npm package `@celigo/api-specs`, one file per resource; the per-resource reference is at https://developer.celigo.com/api/api-reference.
+This resource summarizes the Celigo integrator.io public REST API (v1) that backs the Celigo MCP tools. The authoritative, machine-readable source is the set of OpenAPI 3.2 specifications published on npm as [`@celigo/api-specs`](https://developer.celigo.com/api/using-the-api/openapi-specs): one self-contained document per resource under `dist/` (for example `dist/flow.yml`), with every `$ref` inlined.
 
 This page only documents endpoints currently exposed as MCP tools by this server. The Celigo API is much larger; see the published specs for the complete surface.
 
@@ -125,5 +125,5 @@ Each tool belongs to release phase 1 or 2, and the server's `ENABLED_PHASES` set
 ## Where to Find More
 
 - API reference, one page per resource: https://developer.celigo.com/api/api-reference
-- Machine-readable OpenAPI 3.2 specs: the npm package `@celigo/api-specs`
+- Full OpenAPI specs as files, one per resource under `dist/`: the `@celigo/api-specs` npm package, described at https://developer.celigo.com/api/using-the-api/openapi-specs
 - The tools this server offers, with their parameters: its own tool list (`tools/list`)

@@ -161,12 +161,13 @@ Deleted storage items appear in the account's recycle bin as `StorageItem` entri
 A flow reaches Celigo Storage through a **Celigo APIs connection** (`assistant: "integratorceligoapi"`) and file steps in folder mode -- `HTTPExport` or `HTTPImport` with `http.type: "file"` -- that address a folder, never a single file. The step shapes are in **configuring-exports** and **configuring-imports**.
 
 - **The connection needs `accessScope` on create**: for storage, `type: "custom"` with the `_fileStoragePaths` the flow uses. The connection document never carries the scope; it's read from `GET /v1/accessScope/connections/{_id}`. A `custom` scope without paths makes every storage step fail with 401 at run time.
-- **A file-mode export deletes each source file after it processes it successfully**, unless `file.skipDelete` is `true`. Set it when anything else still needs the file: a second flow, a partner downloading from that folder, or a file an MCP server publishes.
+- **A file-mode export deletes each source file after it processes it successfully**, unless `file.skipDelete` is `true`, and a preview (`exports invoke <id>`) consumes the file exactly as a run does. Set `skipDelete` when anything else still needs the file: a second flow, a partner downloading from that folder, or a file an MCP server publishes.
+- **A file-mode import writes `.json` as `application/octet-stream`**, while the File storage page and the CLI store `.json` as `application/json`. A queried folder must hold one MIME type, so don't upload by hand into a folder an import writes to ([Storage Query](references/storage-query.md)).
 - **EDI** parses from a storage folder like any file transport: put the EDI profile (`_ediProfileId`) on the file-mode export ([building-b2b](../building-b2b/SKILL.md)).
 
 ### 9. Query a file with SQL
 
-Storage Query runs one read-only `SELECT` over stored CSV, TSV, JSON, NDJSON, or Parquet files, without downloading them or building a flow. It needs its own license entitlement, and every submit draws on an account-wide rate budget. See [references/storage-query.md](references/storage-query.md).
+Storage Query runs one read-only `SELECT` over stored CSV, TSV, JSON, NDJSON, or Parquet files, without downloading them or building a flow. It needs its own license entitlement, and every submit draws on an account-wide rate budget. See [references/storage-query.md](references/storage-query.md), which also covers running one from a flow.
 
 ### 10. Give a trading partner SFTP access
 
@@ -194,7 +195,7 @@ The file server gives each partner an SFTP login rooted in a storage folder: wha
 3. **A replace has no undo.** Once the new bytes land, the old ones are gone: the recycle bin only holds deleted items.
 4. **References don't block a delete.** Flow steps and tokens pointing at the item go dangling, and no public dependency check lists what uses it. Only a partner's home folder refuses deletion.
 5. **The integration's folder goes with the integration.** Deleting an integration sends its system folder and all its files to the recycle bin, and purging the integration purges them.
-6. **A file-mode export deletes what it reads.** `file.skipDelete` defaults to `false`; a folder shared with another flow, a partner, or an MCP server needs `true`.
+6. **A file-mode export deletes what it reads, even in a preview.** `file.skipDelete` defaults to `false`, and `exports invoke <id>` consumes the file like a run; a folder shared with another flow, a partner, or an MCP server needs `true`.
 7. **Paths are names, ids are identities.** Storage Query paths and the folder paths on tokens and Celigo APIs connections stop matching when a folder is renamed or moved; references by id don't.
 8. **Search is broad.** It matches any word of the query, across the whole account. Confirm a hit by its folder before acting on it.
 9. **Pending items are locked.** Until an upload or replace lands, the file can't be downloaded, moved, renamed, copied, or queried. An abandoned multipart upload of a new file holds its name and quota until cancelled; never cancel a replace.

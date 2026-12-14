@@ -254,7 +254,7 @@ A lookup export without a saved `mockOutput` calls its live system in a test run
 
 ## Observing Runs
 
-A tool's runs are recorded only when the caller asks. A direct invoke is recorded with `--log-mode debug` (the `x-log-mode: debug` header); the other modes are accepted and ignored there, and they take effect only when an AI agent, MCP server or guardrail runs the tool. Find a run with `celigo tools request-history <id>` -- the last 5 minutes unless you pass `--time-gte`/`--time-lte`, and a run shows up a few seconds after it ends -- then open it with `celigo tools execution-logs <id> <executionId>`. Recording needs the account's Tool logging entitlement, a sandbox tool answers 403, and test runs never appear. An `input.traceKeyTemplate` (Handlebars with at least one `{{...}}`, such as `order-{{record.orderId}}`) lets you find runs with `--trace-key-prefix`.
+A tool's runs are recorded only when the caller asks. A direct invoke is recorded with `--log-mode debug` (the `x-log-mode: debug` header); the other modes are accepted and ignored there, and they take effect only when an AI agent, MCP server or guardrail runs the tool. Find a run with `celigo tools request-history <id>` -- the last 5 minutes unless you pass `--time-gte`/`--time-lte`, and a run shows up a few seconds after it ends -- then open it with `celigo tools execution-logs <id> <executionId>`. Recording needs the account's Tool logging entitlement, a sandbox tool answers 403, and test runs never appear. An `input.traceKeyTemplate` (Handlebars with at least one `{{...}}`, such as `order-{{record.orderId}}`) lets you find runs with `--trace-key-prefix` (a value of three or more characters matches as a prefix; one or two characters match only an equal `traceKey`).
 
 To see what entered or left the tool itself, use its own debug windows (Gotcha 8).
 
@@ -298,9 +298,10 @@ celigo tools remove-processor <id> <exportOrImportId> [--router <routerId>] [--b
 celigo tools connections <id>
 celigo tools replace-connection <id> <connectionId> <newConnectionId>   # every step at once, same connection type
 
-# Test run (the --file body is {"input": {...}})
+# Test run (the --file body is {"input": {...}}; a tool's test run answers the same without --export)
 celigo tools test-run <id> --file <path>
-celigo tools test-run-step-results <id> <runId> <exportOrImportId>
+# The results of a job of type tool can miss its errors, which are then in a step inside the job's Tool or in the stage <toolId>_input or <toolId>_output of the job's _toolId
+celigo tools test-run-step-results <id> <runId> <stepId>    # step ids are the test-run metadata keys
 celigo tools test-run-step-logs <id> <runId> <exportOrImportId>
 
 # Invoke (runs for real; the --file body is {"input": {...}, "overrides": {"connections": [...]}})

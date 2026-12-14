@@ -343,6 +343,10 @@ REST:
         Encrypted custom fields for sensitive configuration values.
         Field definitions are in encryptedFields. Send an object when
         writing; API responses mask the whole value as the string `"******"`.
+        For security reasons, all secret values must always be re-entered as a
+        plaintext object on every `PUT` request — echoing `"******"` does not
+        preserve the stored values; it overwrites them with the literal string
+        `"******"` and breaks authentication.
     encryptedFields:
       type: array
       description: Metadata defining the encrypted custom fields on this connection.

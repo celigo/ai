@@ -20,7 +20,7 @@ celigo exports invoke <exportId>              # See real source records
 celigo metadata fields <sourceConnectionId> <entityType>
 ```
 
-`exports invoke <exportId>` runs the saved export exactly as stored and returns its records without creating a job. A piped body is ignored when you pass an id; `--all` pages through every result. The records come back after the export's transform, without what earlier steps' response mappings add -- for the record exactly as it reaches the import, test-run the flow and read the import's `mapping` stage input (Check the Change).
+`exports invoke <exportId>` runs the saved export exactly as stored and returns its records without creating a job; on a Celigo Storage file export with `file.skipDelete: false` it consumes the file exactly as a run does. A piped body is ignored when you pass an id; `--all` pages through every result. The records come back after the export's transform, without what earlier steps' response mappings add -- for the record exactly as it reaches the import, test-run the flow and read the import's `mapping` stage input (Check the Change).
 
 ### 3. Understand the target data shape
 
@@ -77,7 +77,7 @@ celigo exports update <exportId> < export.json
 
 `set` does the GET, edit, and PUT for you. It PATCHes only whitelisted fields -- `debugUntil` on imports, `debugUntil` and `assistantMetadata` on exports -- so every mapping or transform assignment is written back with the complete document. Values are parsed as JSON (with a string fallback), `null` removes a field, and `<key>=file://<path>` loads the value from a file: the easy way to replace a whole `mappings` array or `transform` object. `set` writes the value at the path as given and merges nothing, so a `mappings` value must hold every row you keep, not just the new one. To add one row, assign it at the next index -- `'mappings[<n>]=file://./row.json'`, with `<n>` the current row count (`transform.expression.rulesTwoDotZero.mappings[<n>]` on an export). `update` sends its body as the complete document, so start from the `get` output.
 
-Both refuse to send the masked `******` placeholder (`update --force` sends it anyway). On an Integration App's import, export, or flow (`_connectorId` set) the platform answers 200 but keeps its own value for every field the app locks, so read the document back after a write; from CLI 2026.10.1, `set` and `update` name the fields it kept on stderr and exit 1.
+Never send the masked `******` placeholder back, and never pass `update --force` to get one through. On an Integration App's import, export, or flow (`_connectorId` set) the platform answers 200 but keeps its own value for every field the app locks, so read the document back after a write; from CLI 2026.10.1, `set` and `update` name the fields it kept on stderr and exit 1.
 
 ## Check the Change
 
