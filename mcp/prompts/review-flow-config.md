@@ -38,7 +38,7 @@ For each entry in `pageGenerators[]`:
 - What is the `_importId` or `_exportId`?
 - Is `proceedOnFailure` set? (when it isn't, a record that fails this step stops there and skips the rest of the flow; other records continue)
 - Is `responseMapping` configured? (carries data from this step's response to downstream steps)
-- Is a `hooks.postResponseMap` script attached (`_scriptId` and `function`)? The exports and imports carry their own hooks: an export's `preSavePage`, an import's `preMap`, `postMap` and `postSubmit`.
+- Is a `hooks.postResponseMap` script attached (`_scriptId` and `function`)? The exports and imports carry their own hooks: an export's `preParse` and `preSavePage`, an import's `preMap`, `postMap`, `postSubmit` and `postAggregate`.
 
 **Branching flow** — examine `routers[]`:
 - What routing mode? (`routeRecordsUsing: "input_filters"` or `"script"`)

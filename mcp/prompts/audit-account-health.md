@@ -43,7 +43,7 @@ For each active flow, compare its recent runs with the week before (`list_flow_r
 - flows whose errors jumped — look at auth, mappings and the target
 - enabled scheduled flows with no runs at all
 
-Then read recent changes to the flagged resources with `list_audit_log_entries` (`resourceType` and `_resourceId`). A change close to a failure is a likely cause, not a proven one. Account-wide audit reads need the account owner or an administrator; other users get 403.
+Then read recent changes to the flagged resources with `list_audit_log_entries` (`resourceType` and `_resourceId`). A change close to a failure is a likely cause, not a proven one. Account-wide audit reads need the account owner or an administrator: manage, monitor and integration-level users get 403, and an API token with limited scope gets 401 `token_restricted_access`.
 
 No tool returns account-wide run statistics for a time window, so build the trend from those per-flow runs. For a wider window, set `createdAt_gte` to ~30 days back: it shows whether errors are recent (a regression) or longstanding (a chronic issue).
 
