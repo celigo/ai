@@ -40,10 +40,21 @@ ExportPreviewResponse:
         Ordered list of pipeline stages the preview traversed. The preview
         runs the export's pipeline, not just the parse: `request` and `raw`
         for HTTP exports; `parse` for a live read that returned records, and
-        as the only stage when a `mockOutput` in the request body answers;
-        `group` when the export groups records (grouped records are bare
-        arrays of the grouped rows). After a live `parse`, the stages the
-        export configures follow: the transform (`transformTwoDotZero` for
+        as the only stage when a `mockOutput` in the request body answers.
+        Without a `mockOutput`, a non-empty top-level `groupByFields` (with no
+        `file.groupByFields`) has been observed to add a `group` stage right
+        after `parse`, holding the groups as bare arrays of the grouped rows
+        while `parse` holds the rows ungrouped, on a live read of JSON that
+        returned records by an HTTP export not in file mode, and on csv text
+        with data rows in `sampleData` on a file-mode HTTP or AS2 export with
+        `file.output: records` and on a Data loader without `file.output`.
+        Without a `mockOutput`, with csv or json text with data rows in `sampleData`
+        on an FTP, file-mode HTTP or AS2 export with `file.output: records` or a
+        Data loader without `file.output`, a non-empty `file.groupByFields` (with no
+        top-level `groupByFields`) has been observed to add no `group` stage, and
+        `parse` holds the groups. After a live `parse` and any `group`,
+        the stages the export configures follow: the transform
+        (`transformTwoDotZero` for
         Transformation 2.0 rules, `transform` for version 1 rules), the
         output filter (`outputFilter`, where each record it drops carries
         `isIgnored: true`) and the preSavePage hook (`preSavePageHook`, which

@@ -6,7 +6,8 @@ PathToMany:
     row-based data) and each element is a child record; when an array record's children sit under
     one element's field, start the path with that element's index (`0.items`). A path that does not
     resolve to an array processes zero records and reports success. Read only on steps that receive
-    a record (imports, lookup exports); on a standalone export it is saved and ignored — see
+    a record (imports, lookup exports); on a standalone export it is saved and ignored, and on an
+    import that calls a Tool (`ToolImport`) it does not make the Tool run once per child — see
     `oneToMany`.
   x-celigo-ai-guidance:
     - |-

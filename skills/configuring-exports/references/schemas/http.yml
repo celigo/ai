@@ -238,6 +238,20 @@ Http:
           ```
 
           This prevents situations where mapping transformations would remove or rename fields needed for endpoint construction, ensuring reliable API calls regardless of how the request body is structured.
+        - |-
+          On a lookup step (`isLookup: true`) a run binds `record` for this template only
+          when its text holds a reference to it that the platform recognizes:
+          `{{record.name}}` and
+          `{{{encodeURI (regexMatch record.name "[0-9][0-9][0-9][0-9]")}}}` rendered,
+          while the same read beside a brace inside a quoted argument
+          (`"[0-9]{4}"`) failed the record with `handlebars_template_parse_error` —
+          `Failed to generate request url from template: <URL>. Details: Unable to read
+          "name" from undefined.` This is a known issue; write the quantifier without
+          braces. With no `record` reference in the template `{{data.name}}` and a bare
+          `{{name}}` rendered and `{{data.0.name}}` failed the record
+          (`"name" not defined in undefined`); beside a recognized `record` reference
+          `{{data.name}}` failed the same way. Live-verified 2026-12-05 with one-record
+          sends through an HTTP lookup step that received an object record.
         - 'The entire relativeURI can be defined using handlebars expressions to create dynamic paths:'
         - |-
           This value is combined with the baseURI defined in the associated connection to
@@ -315,6 +329,10 @@ Http:
 
           - This specific endpoint requires a different format than other endpoints in the API
           - You need to override the connection-level setting for this particular export only
+        - |-
+          ``urlencoded`` does not make ``http.body`` a form string: author the body as a JSON
+          object whose members are the form fields (see the form-encoded entry on ``body``) and
+          integrator.io form-encodes it when the request is sent.
       enum:
         - json
         - xml
@@ -324,7 +342,7 @@ Http:
       x-enumDescriptions:
         json: "Sends the request body as JSON (Content-Type: application/json)."
         xml: "Sends the request body as XML (Content-Type: application/xml)."
-        urlencoded: "Sends the request body as URL-encoded form data (Content-Type: application/x-www-form-urlencoded)."
+        urlencoded: "Sends the request body as URL-encoded form data (Content-Type: application/x-www-form-urlencoded); the body is authored as a JSON object and the platform form-encodes its members."
         form-data: Sends the request body as multipart form data, typically used for file uploads.
         plaintext: "Sends the request body as plain text (Content-Type: text/plain)."
       examples:
@@ -337,7 +355,7 @@ Http:
         - handlebars
         - graphql
       description: |-
-        Request body sent with POST, PUT, or PATCH requests, typically carrying query or filter criteria for APIs (such as GraphQL or SOAP) that expect them in the body. The content must match the format set by `requestMediaType` and supports handlebars expressions for dynamic values.
+        Request body sent with POST, PUT, or PATCH requests, typically carrying query or filter criteria for APIs (such as GraphQL or SOAP) that expect them in the body. The content is written in the format of the request media type — JSON under `json` and also under `urlencoded`, where the platform form-encodes it — and supports handlebars expressions for dynamic values.
       x-celigo-ai-guidance:
         - |-
           The HTTP request body to send with POST, PUT, or PATCH requests. This field is typically used to:
@@ -345,8 +363,22 @@ Http:
           1. Send query parameters to APIs that require them in the request body (e.g., GraphQL or SOAP APIs)
           2. Provide filtering criteria for data exports
         - |-
-          The body content must match the format specified in the requestMediaType field (JSON,
-          XML, etc.).
+          The body content must match the request media type (JSON for ``json``, XML for
+          ``xml``); ``urlencoded`` is the exception — its body is authored as JSON too, as the
+          form-encoded entry below describes.
+        - |-
+          Under ``urlencoded`` (``requestMediaType`` here, or the connection's ``mediaType``
+          when this export sets none) integrator.io renders this template, parses the result as
+          JSON and form-encodes it itself. Write the body's text as a JSON object whose members
+          are the form fields: ``{"filter[status]": "open"}`` and ``{"filter": {"status": "open"}}`` both send
+          ``filter%5Bstatus%5D=open``, and an array member is sent with indexed names
+          (``{"ids": [1, 2]}`` sends the form fields ``ids[0]=1`` and ``ids[1]=2``). Text that
+          is not JSON — a form string such as ``status=open&limit=5``, percent-encoded or not —
+          is refused with 422 ``invalid_json`` before any request is sent. Write a string value
+          as ``"{{{jsonEncode record.name}}}"``: double braces HTML-escape the value in this
+          body (``&`` is sent as ``&amp;``). To send a form string exactly as written, set
+          ``requestMediaType`` to ``plaintext`` and add a ``Content-Type:
+          application/x-www-form-urlencoded`` header.
         - |-
           A GraphQL request is this field holding the stringified JSON envelope `{"query":
           "<document>", "operationName": "...", "variables": ...}`. `variables` may be an object
@@ -1899,27 +1931,52 @@ Http:
       format: objectId
       x-celigo-refModel: httpconnectorendpoints
       description: |-
-        The connector endpoint this export calls, shown in the UI as the selected endpoint. On save the
-        platform derives it (with the version and resource ids) from `relativeURI` and `method` when
-        they match an endpoint of the connector the connection is bound to — path parameters, literal
-        ids and query strings still match — and replaces ids that belong to another connector. An id for
-        the connection's own connector is kept as sent even when the URI names a different endpoint;
-        when nothing matches, or the connection has no connector, whatever was sent is kept and nothing
-        is derived.
+        The connector endpoint this export calls, shown in the UI as the selected endpoint. An id of an
+        endpoint of the connector API the connection is bound to is stored as sent when the endpoint
+        has the export's `method` — `relativeURI` is not checked; an id of another connector, or of
+        another API of the same connector, is never stored, and the platform then links the export
+        from its `relativeURI` and `method` or leaves it with no pointer fields. When a save carries
+        no id, the platform links the export to the endpoint its `relativeURI` and `method` match
+        (path parameters, literal ids and query strings still match): on create, and on update only
+        when `relativeURI` or `method` changed in that request.
       x-celigo-ai-guidance:
         - |-
           To build an export on a prebuilt connector instead of a hand-rolled HTTP request, bind the
           CONNECTION (`http._httpConnectorId` — find the connector in `GET /v1/httpconnectors` by `name`
-          or `legacyId`) and write the endpoint's `relativeURI` and `method`; the platform links the
-          export to that endpoint on save, so the three pointer fields may be omitted. Read the saved
-          export back: no pointers means the URI matched no endpoint of the connection's connector. Set
-          `_httpConnectorVersionId`, `_httpConnectorResourceId` and `_httpConnectorEndpointId` together
-          only to pin a same-connector endpoint the URI would not match. Endpoint discovery through the
-          published operations: `GET /v1/httpconnectors/{_id}` (`versions`, under `apis[]` for
-          multi-API connectors), `GET /v1/httpconnectors/{_id}/httpconnectorresources`,
+          or `legacyId`) and write the endpoint's `relativeURI` and `method`: on create the platform
+          links the export to that endpoint and fills `_httpConnectorVersionId` and
+          `_httpConnectorResourceId`, so the three pointer fields may be omitted. Read the saved export
+          back: no pointers means the URI and method matched no endpoint of the connection's connector.
+          Set the three fields together only to pin a same-connector endpoint the URI would not match.
+        - |-
+          On update, send the pointer fields back as read. A PUT that omits them removes the link, and
+          the platform links the export again only when `relativeURI` or `method` changed in the same
+          request and match an endpoint; an id sent back is kept even when `relativeURI` now names
+          another endpoint, so to move an export to another endpoint send that endpoint's ids with its
+          `relativeURI` and `method`.
+        - |-
+          An id whose endpoint has another `method` than the export is not kept when `relativeURI` and
+          `method` match an endpoint: the platform links the matching endpoint instead, on create and
+          on update. When they match none the id is kept.
+        - |-
+          An id that is not of the connection's own connector API — another connector's, or another
+          API's of the same connector — is never stored, and the pointer fields the export had are not
+          kept either. On create, and on a PUT that moves `relativeURI` to a path an endpoint has, the
+          platform links the endpoint that `relativeURI` and `method` match; when they match none, or
+          the PUT leaves `relativeURI` and `method` as saved, the export is left with no pointer
+          fields.
+        - |-
+          On a connection that is not bound to a connector the three pointer fields are stored as
+          sent, on create and on update — neither `relativeURI` nor the endpoint's `method` is
+          checked — nothing is linked, and a PUT that omits them removes them. Exports use this
+          singular field: the plural `_httpConnectorEndpointIds` is dropped on write, and so is an
+          `_httpConnectorId` on the export itself, top-level or under `http`.
+        - |-
+          Endpoint discovery through the published operations: `GET /v1/httpconnectors/{_id}`
+          (`versions`, under `apis[]` for multi-API connectors),
+          `GET /v1/httpconnectors/{_id}/httpconnectorresources`,
           `GET /v1/httpconnectors/{_id}/{_httpConnectorResourceId}/httpconnectorendpoints`, and
           `GET /v1/httpconnectors/{_id}/{_httpConnectorResourceId}/{_id}` for an endpoint's `method` and
-          `relativeURI`. A top-level `_httpConnectorId` on the export itself is dropped. Verified against
-          the live API 2026-09-21.
+          `relativeURI`. Verified against the live API 2026-12-05.
   # The file-mode rule (`type: file` outside an assistant form requires the export-level `file`
   # object) lives on the request schema, where `file` is in scope — see request.yml.

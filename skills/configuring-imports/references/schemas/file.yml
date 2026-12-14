@@ -120,6 +120,21 @@ File:
           previews empty there; judge by a run. The metadata field names are the exporting
           provider's — read them off the incoming sample record.
         - |-
+          On an import that uploads a file's bytes (`blob: true`) a run chooses this
+          template's context from its text. With a `record` reference the platform
+          recognizes (`{{record.name}}`, `{{join "_" "n" (substring record.name 0 4)}}`)
+          only `record.<field>` rendered: `{{data.<field>}}` and a bare `{{<field>}}`
+          beside it wrote nothing. With no such reference the record is `data`:
+          `{{data.<field>}}` rendered, while a bare field and `{{data.0.<field>}}` wrote
+          nothing. A `record` read whose expression also holds a brace inside a quoted
+          argument (`{{regexReplace record.name "X" "[{]"}}`) is not recognized: the
+          helper was handed nothing and the record failed with
+          `handlebars_template_parse_error` (source `resource`) — `Failed to generate
+          fileName from template: <template>. Details: Unable to read "replace" from
+          undefined.` This is a known issue; write the pattern without braces.
+          Live-verified 2026-12-05 with one-file sends through a Google Drive import; not
+          watched on FTP or S3.
+        - |-
           The save does not validate the rendered name — a literal `a:b.json` and a bare
           `{{timestamp}}` both save 201 — so an unsupported character surfaces only when the file
           is written. On Celigo Storage the record fails with `STORAGE_INVALID_NAME` "File name
@@ -642,6 +657,20 @@ File:
           folder ID exists and the connection has access." (source `resource`), whereas
           `pathMode: relativePath` creates a path in `http.relativeURI` that does not exist yet and
           writes into it. Live-verified 2026-11-06 with flow runs.
+        - >-
+          On a Celigo Storage destination a `pathMode: relativePath` write looks each folder of
+          the path up by name when the file is written and creates the ones it does not find. Two
+          writes that reach a folder that does not exist yet at the same moment (observed with two
+          steps of one flow) can both find nothing and both ask to create it: one is refused with
+          code `409` and the message `An item named "<folder>" already exists in this folder`
+          (source `application`) and writes no file. That is a known issue; it cannot recur for a
+          folder once the folder exists, and a retry of the error writes the file. The same 409
+          is the standing answer when a file holds the name of a folder in the path: a retry is
+          refused until that file is renamed, moved or deleted. A `pathMode: directoryId` write
+          makes no look-up by name and creates nothing, so steps that write to one existing folder
+          can address it by `id` and never meet the refusal; a path computed per run names a new
+          folder each time, which can collide the same way and has no folder id to pick.
+          Live-verified 2026-12-05 with flow runs.
       properties:
         pathMode:
           type: string

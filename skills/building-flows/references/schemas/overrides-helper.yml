@@ -52,7 +52,11 @@ OverridesHelper:
               Properties of this export or lookup step selected as customizable for instance
               flows: paths into the export's own fields (such as `_connectionId` or
               `http.relativeURI`) and names of the step's processors and hooks (such as
-              `transformation`, `outputFilter`, or `preSavePage`).
+              `transformation`, `outputFilter`, or `preSavePage`). For a lookup step the
+              customizable properties panel in integrator.io also offers the properties of
+              the step's place in the flow and saves them under these names: `inputFilter`,
+              `importMapping` (the lookup's own mapping), `resultsMapping`,
+              `postResponseMap`, and `proceedOnFailure`.
             items:
               type: string
     imports:

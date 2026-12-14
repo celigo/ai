@@ -396,6 +396,18 @@ NetsuiteDistributed:
           The preview maps one record per request, evaluates row conditions and lookups,
           and does not run `internalIdLookup` — the operation's request schema lists what it
           leaves out and what it does not report.
+        - |-
+          The preview is the Celigo bundle's mapping engine inside NetSuite whatever
+          `restletVersion` the request names, and import runs on `suiteapp1.0` and
+          `suitebundle` sent what it rendered. A `suiteapp2.0` import run sent what the
+          platform's own mapper returned for the record — the mapper a script reaches with
+          `imports.runMapping`, which writes nothing — so on `suiteapp2.0` a row the preview
+          renders is not proof of what a run sends. Rows observed to differ: a date setting
+          (`fields[].extractDateFormat`), a Handlebars helper and a body row that reads
+          `<array>[*].<field>` (both under `fields[].extract`), a row condition
+          (`fields[].conditional`), and — when the source record is itself an array of
+          rows — a row or a lookup key that reads the rows as `[*].<field>`
+          (`lists[].fields[].extract`, `lookups[].expression`).
       properties:
         fields:
           type: array
@@ -408,10 +420,12 @@ NetsuiteDistributed:
                   Path in the source record to extract the value from, in
                   dot notation for nested fields (e.g., "address.city").
                   A bare string is always read as a path, never as a
-                  constant — a path that matches no field sets the
-                  destination field to an empty string (""), written,
-                  not omitted and not the path text, and `discardIfEmpty`
-                  is what skips it; constants belong in `hardCodedValue`,
+                  constant — in the mapping preview a path that matches
+                  no field sets the destination field to an empty string
+                  (""), written, not omitted and not the path text, and
+                  `discardIfEmpty` is what skips it, while
+                  `imports.runMapping` on `suiteapp2.0` leaves the field
+                  out of the record; constants belong in `hardCodedValue`,
                   and the platform stores `null` here on fields driven by
                   it. A Handlebars template (contains `{{`) reads the
                   record's fields by bare name; `{{record.<field>}}`
@@ -419,19 +433,36 @@ NetsuiteDistributed:
                 examples: ["address.city"]
                 x-celigo-ai-guidance:
                   - |-
-                    A Handlebars `extract` is evaluated by the Celigo bundle
-                    installed in the NetSuite account, which knows fewer
-                    helpers than the platform's Handlebars catalog: a helper
-                    it lacks (`pluck`, `eq`, `isEmpty`, `startsWith`,
-                    `jsonParse` and others) fails the record in the mapping
-                    preview and at runtime with
-                    `INVALID_HANDLE_BAR_EXPRESSION` / `Missing helper:
-                    "<name>"`, although the same expression renders on the
-                    platform's Handlebars processor (the Playground). Prove
-                    a row with the mapping preview, and on that error switch
-                    helper rather than retry — see
+                    In the mapping preview and in import runs on
+                    `suiteapp1.0` and `suitebundle` a Handlebars `extract` is
+                    evaluated by the Celigo bundle installed in the NetSuite
+                    account, which knows fewer helpers than the platform's
+                    Handlebars catalog: a helper it lacks (`pluck`, `eq`,
+                    `isEmpty`, `startsWith`, `jsonParse` and others) fails
+                    the record there with `INVALID_HANDLE_BAR_EXPRESSION` /
+                    `Missing helper: "<name>"`, although the same expression
+                    renders on the platform's Handlebars processor (the
+                    Playground). On an import of those two versions switch
+                    helper on that error rather than retry — see
                     `mapping.lists[].fields[].extract` for examples of
                     helpers observed present and missing.
+                  - |-
+                    An import run on `restletVersion: suiteapp2.0` does not
+                    ask the bundle. `{{pascalcase name}}`, which the preview
+                    refused with `Missing helper`, was rendered and sent by a
+                    `suiteapp2.0` run and by `imports.runMapping`, and failed
+                    a `suiteapp1.0` run and a `suitebundle` run with
+                    `invalid_handle_bar_expression`; `dateFormat` and
+                    `multiply` rendered in both engines. On `suiteapp2.0` a
+                    `Missing helper` is the preview's refusal alone — what a
+                    run sends for the row is what `imports.runMapping`
+                    returns — and a helper both engines have keeps the row
+                    checkable in the editor.
+                  - |-
+                    A Handlebars `extract` on a row that also carries
+                    `extractDateFormat` or `extractDateTimezone` sent no
+                    value in `suiteapp2.0` import runs while the preview
+                    rendered a date — see `extractDateFormat`.
                   - |-
                     A substitution that outputs a value takes triple braces.
                     In the mapping preview double braces HTML-escaped the
@@ -442,6 +473,67 @@ NetsuiteDistributed:
                     backtick are escaped the same way) — while the same
                     expressions in triple braces and a plain path rendered
                     the value unchanged.
+                  - |-
+                    A body row holds one value, so `<array>[*].<field>` on it
+                    does not write a value per element. In the mapping preview
+                    a body row whose `extract` is `transactions[*].gateway`
+                    took the FIRST element's value and nothing from the others:
+                    with two or three objects in the array it wrote the first
+                    one's field, its static lookup (`allowFailures: true` with
+                    a `default`) translated that first value, and the same
+                    array in another order wrote another value. Import runs on
+                    `suiteapp1.0` and `suitebundle` sent the first element's
+                    value the same way, for a plain `<array>[*].<field>` body
+                    row and for one with such a lookup, so there the order of
+                    the source array decides the field.
+                  - |-
+                    An import run on `restletVersion: suiteapp2.0` did not read
+                    such a body row: a plain `<array>[*].<field>` path sent no
+                    value for its field, and the same path with a static lookup
+                    that allows failures sent the lookup's `default` in
+                    whichever order the elements came. `imports.runMapping`
+                    returned the same for both — the field absent, the
+                    `default` even for an array of one element whose value the
+                    lookup maps — while the preview rendered the first
+                    element's value for those same two rows. On `suiteapp2.0`,
+                    what such a row sends is therefore read from
+                    `imports.runMapping`, not from the preview.
+                  - |-
+                    Three more cells come from `imports.runMapping` alone, not
+                    from an import run: the Handlebars form
+                    `{{{transactions[*].gateway}}}`, which the preview rendered
+                    as the first element's value, failed the record with
+                    `handlebars_template_parse_error`; a row whose static lookup
+                    does not allow failures failed it with `lookup_error`
+                    (`Could not find value for static lookup`), even for one
+                    element whose value the lookup maps; and a sublist of the
+                    same mapping iterating that array changed nothing for the
+                    body row. The preview was not observed for the last two.
+                  - |-
+                    To put one element's value on a body field, name the
+                    element by index: `transactions[0].gateway` and
+                    `transactions[1].gateway` each read that element in the
+                    preview and in `imports.runMapping` alike (an import run
+                    with an indexed path was not observed). A value per element
+                    belongs on a sublist row (`lists[].fields[].extract`).
+                  - |-
+                    When the source record is itself an array of rows (what a
+                    source that groups its rows hands on), a body row reads the
+                    first row. The bare field name (`Location`),
+                    `{{{Location}}}`, `0.Location` and `[0].Location` each gave
+                    the first row's value in the mapping preview and through
+                    `imports.runMapping` on `suiteapp2.0`. The paths that name
+                    every row are a sublist row's (`lists[].fields[].extract`),
+                    and none of them gave a body row a value through
+                    `imports.runMapping`: `*.Location` came
+                    out as `""` in the preview and was left out by
+                    `imports.runMapping`; `{{{*.Location}}}` rendered the first
+                    row's value in the preview and failed the record in
+                    `imports.runMapping` with `handlebars_template_parse_error`;
+                    `[*].Location`, `{{{[*].Location}}}`, `$[*].Location`,
+                    `$.[*].Location` and `$.*.Location` each came out as `""` in
+                    the preview and were left out, with no error, by
+                    `imports.runMapping`.
               generate:
                 type: string
                 description: |
@@ -494,11 +586,40 @@ NetsuiteDistributed:
                     the mapping rows are set. NetSuite documents that selecting a vendor or customer
                     on a transaction associates it with that entity's primary subsidiary, and that a
                     secondary subsidiary is chosen afterwards from the ones assigned to the entity.
+                  - |-
+                    A `celigo_replaceAllLines_<sublist id>` row's value is read as written, so hard-code
+                    it as `true` in lowercase. On a sales order update, a row hard-coded to `true` or
+                    `T` with no `dataType` replaced the lines on `restletVersion` `suiteapp2.0`,
+                    `suiteapp1.0` and `suitebundle` alike. A row hard-coded to `True`, `TRUE`, `t`, `1`,
+                    `yes`, `ture` or ` true ` (spaces around it) replaced nothing on any of the three:
+                    the import answered success, the mapped lines were added after the existing ones,
+                    and no error named the row. `dataType: boolean` on the row made `True` and `TRUE`
+                    replace the lines on `suiteapp2.0` only; `dataType: string` made `True` replace them
+                    on none of the three.
               hardCodedValue:
-                type: string
+                type: [string, 'null']
                 description: |
                   A static value to always use instead of extracting from source data.
-                  Mutually exclusive with extract.
+                  Null and an empty string are values too — the mapping editor's hard-coded
+                  options store them here — and when a row also holds an `extract`, the
+                  `hardCodedValue` is the one used.
+                x-celigo-ai-guidance:
+                  - |-
+                    A null `hardCodedValue` is mapped as null, not as an unset row: the mapping
+                    preview rendered the field as `null` and `imports.runMapping` on
+                    `suiteapp2.0` returned `null`, where an empty string gave `""` in both. The
+                    same row with neither `hardCodedValue` nor `extract` rendered `""` in the
+                    preview and was left out of the record by `imports.runMapping`, so keep a
+                    saved null when rewriting a mapping.
+                  - |-
+                    A row holding both `extract` and `hardCodedValue` is saved as sent and
+                    mapped from the `hardCodedValue`: with a source field that had a value, the
+                    preview and `imports.runMapping` on `suiteapp2.0` both gave the constant,
+                    and both gave `null` when the `hardCodedValue` was null.
+                  - |-
+                    A hard-coded internal id of a referenced record came out as a number only
+                    on a row that also carries `internalId: true` — see `internalId` for what
+                    the row gave with and without it.
               lookupName:
                 type: string
                 description: Reference to a lookup defined in netsuite_da.lookups by name.
@@ -515,12 +636,29 @@ NetsuiteDistributed:
                     with `Invalid <field> reference key <id1>,<id2>,…`, leaving the field empty; the
                     same row with no `dataType` and an array of numeric ids saved every id as a
                     selection.
+                  - |-
+                    `dataType: number` on a row whose value is numeric text came out as a number
+                    through `imports.runMapping` on `restletVersion: suiteapp2.0` and stayed the
+                    text in the mapping preview: a body row reading `"12.50"` by a plain path or
+                    through `{{{rate}}}`, and one with `hardCodedValue: "12.5"`, gave `12.5` and
+                    the preview the text; a sublist row reading `"3"` gave `3` and the preview
+                    `"3"`. With no `dataType` the body row and the sublist row stayed text in
+                    both, and so did the sublist row with `dataType: string`.
               internalId:
                 type: boolean
                 description: |-
                   When true, the value is a NetSuite internal ID reference — the mapper's
                   "(InternalId)" destination row, stored on the base field id in `generate` rather
                   than as a `<field>.internalid` suffix.
+                x-celigo-ai-guidance:
+                  - |-
+                    A `hardCodedValue` that is an internal id came out as a number only with the flag.
+                    On a sales order, `hardCodedValue: "2"` on `location` with `internalId: true`
+                    came out as the number 2 in the mapping preview and through
+                    `imports.runMapping` on `suiteapp2.0`; with no `internalId` the same row came
+                    out as the text `"2"` in both, as did a hard-coded id on `entity` with
+                    `internalId: false`, and a hard-coded name came out as that text in both.
+                    Neither returned an error for the row without the flag.
               immutable:
                 type: boolean
                 description: |-
@@ -578,11 +716,73 @@ NetsuiteDistributed:
               extractDateFormat:
                 type: string
                 description: |
-                  Date format of the extracted value (e.g., "MM/DD/YYYY", "ISO8601").
-                  Used to parse date strings from source data.
+                  Date format of the extracted value, as a Moment.js pattern
+                  (e.g., "MM/DD/YYYY", "YYYY-MM-DDTHH:mm:ssZ"). Used to parse date
+                  strings a plain-path `extract` reads from source data.
+                x-celigo-ai-guidance:
+                  - |-
+                    Probed on `restletVersion: suiteapp2.0`: a plain-path row's value was
+                    parsed with the pattern and sent as an ISO 8601 moment. In an import run
+                    `2026-12-08T07:59:59Z` with `YYYY-MM-DDTHH:mm:ssZ` and
+                    `extractDateTimezone: America/Los_Angeles` reached NetSuite as
+                    `2026-12-07T23:59:59-08:00`; through `imports.runMapping` the same pattern
+                    with no time zone left the value as it was (`…Z`), and `11/19/2026` with
+                    `MM/DD/YYYY` became `2026-11-19T00:00:00Z`. The mapping preview, and runs
+                    on `suiteapp1.0` and `suitebundle`, rendered such a row in NetSuite's own
+                    date format (`12/7/2026 11:59:59 pm`).
+                  - |-
+                    The `suiteapp2.0` parse is not strict: a pattern that does not spell the
+                    value sends a wrong value with no error. Through `imports.runMapping`,
+                    `MM/DD/YYYY` on `2026-11-20T07:59:59Z` sent the text `Invalid date`,
+                    `yyyy-MM-dd` on `2026-11-19` sent `2026-11-01T00:00:00Z`, and
+                    `YYYY-MM-DD` on `2026-11-20T07:59:59Z` kept the date and dropped the
+                    time (`2026-11-20T00:00:00Z`). The preview rendered the source's own date
+                    and time for each of these rows — `11/19/2026 11:59:59 pm` for the two
+                    `2026-11-20T07:59:59Z` rows, `11/19/2026 12:00:00 am` for `2026-11-19` —
+                    so it does not show them.
+                  - |-
+                    `ISO8601` is not a Moment.js pattern. On `suiteapp2.0` a row carrying it
+                    sent the day of the run at midnight, not the source date — an import run
+                    made on 2026-12-04 handed NetSuite `2026-12-04T00:00:00Z` for
+                    `2026-12-08T07:59:59Z` — while the preview rendered the source date. Name
+                    the pattern that spells the value (`YYYY-MM-DDTHH:mm:ssZ`) instead.
+                  - |-
+                    On a row whose `extract` is a Handlebars expression, a non-empty
+                    `extractDateFormat` or `extractDateTimezone` — either one — made a
+                    `suiteapp2.0` import run send no value for the field: `null`, or the
+                    field left out with `discardIfEmpty: true`, and no error, while the
+                    preview rendered a date. Rows seen to send the date: a plain path with the
+                    pattern that spells its value, or a Handlebars expression that formats the
+                    date itself on a row with neither setting (`{{{dateFormat 'YYYY-MM-DD'
+                    LatestDeliveryDate '' 'America/Los_Angeles'}}}` sent `2026-12-07` for
+                    `2026-12-08T07:59:59Z`).
+                  - |-
+                    Through `imports.runMapping` on `suiteapp2.0` a `hardCodedValue` was
+                    sent as written, not parsed, and a source field that was absent or empty
+                    sent `null` (left out with `discardIfEmpty: true`).
               extractDateTimezone:
                 type: [string, 'null']
-                description: Timezone of the extracted date value (e.g., "America/New_York"). Stored as `null` when not configured.
+                description: |
+                  Time zone of the extracted date value (e.g., "America/New_York");
+                  read together with `extractDateFormat`. Stored as `null` when not
+                  configured.
+                x-celigo-ai-guidance:
+                  - |-
+                    Probed on `restletVersion: suiteapp2.0` with a plain-path `extract`: a
+                    value that names its own offset was converted to this zone — an import
+                    run sent `2026-12-08T07:59:59Z` with `YYYY-MM-DDTHH:mm:ssZ` and
+                    `America/Los_Angeles` as `2026-12-07T23:59:59-08:00`. Through
+                    `imports.runMapping`, a value with no offset was read as clock time in
+                    the zone (`2026-11-19` with `YYYY-MM-DD` became
+                    `2026-11-19T00:00:00-08:00`), and with no time zone the value went out in
+                    UTC (`2026-11-19T00:00:00Z`).
+                  - |-
+                    With a time zone and no `extractDateFormat`, `imports.runMapping` on
+                    `suiteapp2.0` put the zone's offset on the value's own clock time without
+                    converting it — `2026-11-20T07:59:59Z` became `2026-11-20T07:59:59-08:00`,
+                    a different moment — so set the format whenever the time zone is set. On
+                    a Handlebars `extract` the setting sends no value: see
+                    `extractDateFormat`.
               subRecordMapping:
                 type: object
                 description: |-
@@ -636,6 +836,15 @@ NetsuiteDistributed:
                     and address triggers use the `celigo_address_<qualifier>` ↔ `<qualifier>address` flip (e.g.
                     `celigo_address_main` ↔ `mainaddress`).
                     Match trigger names on existing resources rather than synthesizing new ones.
+                  - |-
+                    For Inventory Detail on an `invoice`, the mapping preview did not show
+                    whether NetSuite would open the subrecord. On an `invoice` add
+                    (`restletVersion: suiteapp2.0`), a `celigo_inventorydetail` row placed among
+                    the body rows with `jsonPath: $` was refused — `Failed to create,
+                    update/transform record because Field inventorydetail is not a subrecord
+                    field.`, code `field_1_is_not_a_subrecord_field` — while the preview rendered
+                    the subrecord. The same row on the invoice's `item` list was opened: see
+                    `lists[].fields[].subRecordMapping`.
                 properties:
                   recordType:
                     type: string
@@ -789,6 +998,14 @@ NetsuiteDistributed:
                     the value it had — on `restletVersion` `suiteapp2.0`, `suiteapp1.0` and
                     `suitebundle` alike. `immutable: true` does not do this (see `immutable`).
                   - |-
+                    On `restletVersion: suiteapp2.0` a `record_created` row needs the import's own
+                    search for the existing record. With no `internalIdLookup`, an import run with
+                    `operation: add` failed the record with `dynamic_mapping_not_supported` — `The
+                    mapping condition:"record_created" not supported for the operation` — and
+                    `imports.runMapping` returned that error on `add`, `update` and `addupdate`
+                    alike, while the mapping preview, a `suiteapp1.0` run and a `suitebundle` run
+                    applied the row.
+                  - |-
                     The condition is one of the fixed `when` values — there is no
                     predicate over a source field ("when `customer.id` is not empty",
                     "when `channel.name` is Point of Sale" cannot be written here).
@@ -798,6 +1015,31 @@ NetsuiteDistributed:
                     Value-dependent behaviour (a fallback record when the key is
                     missing) belongs inside the lookup's `expression` (see
                     `lookups[].expression`).
+                  - |-
+                    A row that is written or left out on ANOTHER source field's value
+                    carries that test in its own `extract` — a Handlebars expression that
+                    renders the row's value when the other field holds one and nothing
+                    when it does not — together with `discardIfEmpty: true` or
+                    `when: extract_not_empty`. Probed on a `customer` add
+                    (`restletVersion: suiteapp2.0`) with a body row whose `extract` was
+                    `{{#if account_number}}{{#if (trim account_number)}}{{{ns_customer_id}}}{{/if}}{{/if}}`
+                    and `internalId: true`: with either setting the mapping preview and
+                    `imports.runMapping` both wrote the field when `account_number` held
+                    a value, and left it out when `account_number` was an empty string,
+                    whitespace only or absent. With neither setting the preview wrote
+                    the field as an empty string on those three records, while
+                    `imports.runMapping` left it out.
+                  - |-
+                    No member of `conditional` names another source field. In the same
+                    probe, on a row with the plain-path `extract: ns_customer_id`,
+                    `conditional: {when: extract_not_empty, extract: account_number}`
+                    changed nothing — the preview and `imports.runMapping` wrote the
+                    field on all four records — and a `when` outside the fixed values
+                    (`account_number_not_empty`) was ignored by the preview, which wrote
+                    the field on all four, and refused by `imports.runMapping` with
+                    `` `account_number_not_empty` is not a valid enum value for path
+                    `conditional.when`. `` `discardIfEmpty: true` on that plain-path row
+                    did not leave it out either: the row's own value was not empty.
                   - |-
                     Two rows with the same `generate` are not a fallback pair: the
                     last row for a destination decides it alone — when its condition
@@ -840,6 +1082,57 @@ NetsuiteDistributed:
                   The NetSuite sublist ID as the record metadata lists it (e.g., "item" for sales
                   order line items, "addressbook" for address sublists); the mapping editor shows
                   the sublist by its label ("Items"), which is never the id.
+
+                  An `apply` sublist's lines are NetSuite's own, one for each open transaction of the record's
+                  customer that it can be applied to, and none can be added: on a credit memo and on a customer
+                  payment a mapped line that matched none failed the record with `SSS_INVALID_SUBLIST_OPERATION`.
+                  Each line holds the transaction's number in `refnum` and its internal id in `internalid` and in
+                  `doc`, and every invoice and journal entry line read `line` 0. The `credit` and `deposit`
+                  sublists, vendor payments and vendor credits were not run.
+                x-celigo-ai-guidance:
+                  - |-
+                    To apply a credit memo, customer payment or customer refund, map one `apply` line per
+                    transaction: its number to `refnum` marked `isKey`, `apply` true, and `amount`. On
+                    `suiteapp2.0` that wrote the line on a credit memo update and a customer payment add, in
+                    standard and dynamic record mode alike, and on a customer refund add (its lines are the
+                    customer's open credits). `amount` is the line's whole applied amount (25 replaced 20);
+                    `apply` true with no `amount` applied all that was left of the credit.
+                  - |-
+                    A mapped `apply` line changes its own line only: with `refnum` marked `isKey` and with
+                    the default key (`suiteapp2.0`), a credit memo's other applications stayed with no
+                    `celigo_replaceAllLines_apply` row and with it false; with it true every unmatched line
+                    was set to `apply` false. `apply` false removed a line's application.
+                  - |-
+                    A line that matched none wrote nothing, with `refnum` marked `isKey` on all three versions
+                    and as the default key on `suiteapp2.0`; a customer payment add created no payment. An
+                    invoice paid in full a moment earlier had no line. Before changing the key, read whether
+                    the transaction is still open for the record's customer under exactly the mapped number.
+                  - |-
+                    Two lines can hold one number: an invoice and a journal entry numbered alike did. With
+                    `refnum` marked `isKey` on `suiteapp2.0` the record failed with
+                    `MULTIPLE_LINES_WITH_SAME_KEYS` ("Multiple lines found with keys refnum=<number>"), and
+                    for the repeated number only: a line whose own number was unique was written. With the
+                    default key on `suiteapp2.0`, and with either on `suiteapp1.0` and `suitebundle`, the
+                    first line holding the number (the journal entry) received the amount and the import
+                    answered success (a known issue). Where a number can repeat, key on `internalid`, which
+                    matched as `isKey` on all three versions.
+                  - |-
+                    Key an `apply` line on one field: with `refnum` and `amount` both `isKey`, `suiteapp2.0`
+                    found the line by its number alone (a mapped 12 replaced a held 10) and `suiteapp1.0` and
+                    `suitebundle` matched nothing, also when the line already held the mapped amount.
+                  - |-
+                    Do not map `line` on an `apply` line, as a key or as a plain field: a mapped `line` holding
+                    text decided the line ahead of the key (a known issue). The text `0` wrote the list's
+                    first line with the import answering success: beside `refnum` marked `isKey` on all three
+                    versions, and on `suiteapp2.0` beside `internalid` marked `isKey`, beside the default key
+                    and as a key with `doc`; the text `1` beside `refnum` marked `isKey` failed the record
+                    although the number had a line (`suiteapp2.0`). A numeric 0 left `refnum` marked `isKey`
+                    to decide, and as a key with `doc` matched nothing (`suiteapp2.0`).
+                  - |-
+                    `doc` matched as `isKey` on `suiteapp2.0`, but an `apply` sublist's record metadata lists
+                    `internalid`, not `doc`: key on `internalid`. Do not map `doc` beside `refnum` marked
+                    `isKey`: on `suiteapp2.0` the invoice the number matched lost its application and the
+                    invoice `doc` named received the amount, with the import answering success.
               jsonPath:
                 type: string
                 description: |-
@@ -860,14 +1153,16 @@ NetsuiteDistributed:
                         Path from the source record root that produces
                         the value for this sublist column. Paths are
                         always anchored at the source record root —
-                        never relative to a pre-iterated row — and a
+                        never relative to a pre-iterated row; when the
+                        source record is itself an array of rows, a row's
+                        field is `*.<field>` — and a
                         bare string is always read as a path, never as a
                         constant: a path that matches no field leaves the
                         column absent from every line (unlike a body
-                        field, which is set to ""), never the text
-                        itself. Constants belong in `hardCodedValue`; the
-                        platform stores `null` here on fields driven by
-                        it.
+                        field, which the mapping preview sets to ""),
+                        never the text itself. Constants belong in
+                        `hardCodedValue`; the platform stores `null` here
+                        on fields driven by it.
                       x-celigo-ai-guidance:
                         - |-
                           Two extract patterns, often mixed in the same
@@ -882,6 +1177,14 @@ NetsuiteDistributed:
                                  line_items[*].netsuite_item_id → item
                                  line_items[*].quantity         → quantity
                                  line_items[*].price            → rate
+
+                             When the source record is itself an array of
+                             rows there is no parent array to name, and the
+                             line path is `*.field_name` (`*.Item → item`):
+                             `[*].field_name` gave lines with no value
+                             through `imports.runMapping` on `suiteapp2.0`
+                             — the entry on such a record, below, has every
+                             form.
 
                           2. Bare or dotted path (`field_name` or
                              `parent.field`) — pulls a source-root scalar
@@ -933,18 +1236,91 @@ NetsuiteDistributed:
                           `NaN`, so guard it on the object the helper reads
                           (`{{#if line_items[*].tax_lines.[0]}}…{{/if}}`), not on
                           the number: `#if` treats a real `0` rate as empty.
-                          The same expression on a body row (`fields[]`) renders
-                          the first line's value only.
+                          In the mapping preview the same expression on a body
+                          row (`fields[]`) rendered the first line's value only;
+                          what the preview and `imports.runMapping` each returned
+                          for a body row that reads `<array>[*]` is under
+                          `mapping.fields[].extract`.
                         - |-
-                          The engine evaluating a Handlebars `extract` is the
+                          An array of plain values (`tracking_numbers: ["T1", "T2"]`
+                          — strings or numbers, not objects) has no field to name
+                          after `[*]`. In the mapping preview
+                          (`PUT /v1/netsuiteDA/previewImportMappingFields`) only
+                          the Handlebars form iterated it:
+                          `{{tracking_numbers[*]}}` — and the triple-brace
+                          `{{{tracking_numbers[*]}}}` — rendered one line per value.
+                          The path forms `tracking_numbers[*]` and
+                          `tracking_numbers[*].this` rendered no line when the row
+                          stood alone, and beside a row that iterates an array of
+                          objects `tracking_numbers[*]` put the array's first value
+                          on every line. `{{tracking_numbers[*].this}}` failed the
+                          record with `INVALID_HANDLE_BAR_EXPRESSION` (`Invalid
+                          path: tracking_numbers.0.this`).
+                        - |-
+                          The forms that do not iterate an array of plain values,
+                          in the same preview: a fixed position —
+                          `tracking_numbers.0`, `tracking_numbers[0]` or
+                          `{{tracking_numbers.[0]}}` — rendered one line with that
+                          value; the bare path `tracking_numbers` rendered one line
+                          holding the whole array, and
+                          `{{join ", " tracking_numbers}}` one line with the values
+                          joined. An array of numbers (`weights: [3, 4]`) rendered
+                          the same in every form of this entry and the one before
+                          it, with one difference in the value written: a
+                          Handlebars form wrote each number as a string (`"3"`),
+                          and the fixed-position paths `weights.0` / `weights[0]`
+                          kept it a number (`3`). Every form in the two entries
+                          rendered alike on the three RESTlet versions
+                          (`suiteapp2.0`, `suiteapp1.0`, `suitebundle`).
+                        - |-
+                          `imports.runMapping` on `restletVersion: suiteapp2.0`
+                          — the mapper a `suiteapp2.0` import run sends from —
+                          read the line path as the preview does:
+                          `lines[*].<field>` as a plain path, as a helper
+                          argument (`{{multiply lines[*].qty 2}}`) and as a
+                          block-helper argument (`{{#if
+                          lines[*].note}}has{{/if}}`) each rendered per line
+                          on both. Two differences observed there: a
+                          Handlebars row that reads only root fields was put on
+                          every line the sublist's other rows produced, where
+                          the preview put it on the first line only; and a
+                          Handlebars row carrying `extractDateFormat` and
+                          `extractDateTimezone` returned `null` on every line
+                          (see `extractDateFormat`).
+                        - |-
+                          When the source record is itself an array of rows (what
+                          a source that groups its rows hands on) there is no
+                          array field to name, and the line path is `*.<field>`:
+                          `*.Item` and `{{{*.Item}}}` rendered one line per row,
+                          each with its own row's value, in the mapping preview
+                          and through `imports.runMapping` on `suiteapp2.0`. The
+                          root form `[*].Item` gave each line its value in the
+                          preview only: for it `imports.runMapping` returned one
+                          line per row with no value; for `$[*].Item`,
+                          `$.[*].Item` and `$.*.Item`, which the preview rendered
+                          as it did `[*].Item`, it returned no line; it failed the record
+                          with `handlebars_template_parse_error` for
+                          `{{{[*].Item}}}` (the template it named was
+                          `{{{.0.Item}}}`), for which the preview returned no line
+                          and no error, and with `missing_key` (`search key is not
+                          defined.`) for `[*].Item` on a row with a `searchField`
+                          lookup. A bare `Item` on every row of the sublist
+                          rendered one line, from the first row, in
+                          `imports.runMapping` and no sublist in the preview.
+                        - |-
+                          In the mapping preview and in import runs on
+                          `suiteapp1.0` and `suitebundle`, the engine evaluating
+                          a Handlebars `extract` is the
                           Celigo bundle installed in the NetSuite account,
                           whose helper set is smaller than the platform's
                           Handlebars catalog. A helper the bundle
-                          lacks fails the record — in the mapping preview and
-                          at runtime alike — with `INVALID_HANDLE_BAR_EXPRESSION`
+                          lacks fails the record there with
+                          `INVALID_HANDLE_BAR_EXPRESSION`
                           / `Could not compile handle bar "{{…}}" because
                           "Missing helper: "<name>""`, and the record is
-                          dropped. Helpers observed missing on the probed
+                          dropped; a `suiteapp2.0` import run rendered such a
+                          helper (see `mapping.fields[].extract`). Helpers
+                          observed missing on the probed
                           account include `pluck`, `eq`, `isEmpty`, `startsWith`, `padLeft`,
                           `padRight`, `jsonParse`, `inArray`, `not`, `some`,
                           `typeOf`, `unique`, `reverse`, `trimLeft`,
@@ -956,13 +1332,18 @@ NetsuiteDistributed:
                           `split`, `replace`, `regexReplace`, `uppercase`,
                           `lowercase`, `trim`, `dateFormat`, `#if`,
                           `#compare`, `#contains`, `#each`, `#filter`,
-                          `#with` — examples, not the set: a helper named in
-                          neither list is proven only by the preview. The same
-                          expression renders on the platform's Handlebars
-                          processor (the Playground), so a render there proves
-                          nothing about this engine — the mapping preview is
-                          the check, and on a `Missing helper` error switch
-                          helper rather than retry. For a line's total over a nested array (the
+                          `#with` — examples, not the set: for the preview and
+                          for a `suiteapp1.0` or `suitebundle` run, a helper
+                          named in neither list is proven only by the preview.
+                          The same expression renders on the platform's
+                          Handlebars processor (the Playground), so a render
+                          there proves nothing about the bundle's engine — for
+                          those two versions the mapping preview is the check,
+                          and on a `Missing helper` error switch helper rather
+                          than retry. On `suiteapp2.0` the check of what a run
+                          sends is `imports.runMapping`, and a `Missing helper`
+                          is the preview's refusal alone (see
+                          `mapping.fields[].extract`). For a line's total over a nested array (the
                           sum of its `tax_lines[].price`) no probed form
                           produced it: `pluck` is missing, `{{sum
                           line_items[*].tax_lines.price}}` renders `0`, and a
@@ -981,8 +1362,55 @@ NetsuiteDistributed:
                         NetSuite sublist field ID to write to, stored as the bare field id (`location`,
                         `quantity`): the editor's `item[*].` prefix, the `.internalid` suffix (see
                         `internalId`) and the editor's label ("Items : Location (InternalId)") are
-                        the editor's forms, not the stored value.
+                        the editor's forms, not the stored value. Besides field ids it takes Celigo's
+                        line control row `celigo_createline` (the editor's "Items : Create Line"): on
+                        a sales order's `item` lines (`restletVersion: suiteapp2.0`) its value decided
+                        for each mapped line whether the line was written at all. On a sales order
+                        update on `suiteapp1.0` and `suitebundle` a source boolean with `dataType:
+                        boolean` decided it the same way, and `hardCodedValue: "false"` with
+                        `dataType: boolean`, which left the line out on `suiteapp2.0`, did not. Other
+                        sublists and record types were not run.
                       x-celigo-ai-guidance:
+                        - |-
+                          `celigo_createline` is a per-line switch, not an update-only setting. On a
+                          sales order update (`restletVersion: suiteapp2.0`) whose `item` lines were
+                          keyed on `line`, a mapped line whose Create Line value was boolean `false`
+                          was skipped whole: the existing line it matched was not updated and no line
+                          was added, while the import answered success and the mapping preview
+                          (`PUT /v1/netsuiteDA/previewImportMappingFields`) rendered the line with no
+                          error.
+                        - |-
+                          The Create Line values that skipped a line on that sales order update:
+                          `hardCodedValue: "false"` with `dataType: boolean`, a source boolean `false`
+                          with or without `dataType`, and a source text `"false"` with `dataType:
+                          boolean`. The text `"false"` or `"F"` with no `dataType: boolean` did not
+                          skip — the line was written — and so was a line whose value was `true` or
+                          whose sublist had no Create Line row.
+                        - |-
+                          The RESTlet version decides what `hardCodedValue: "false"` with `dataType:
+                          boolean` does. The same sales order update run on `restletVersion:
+                          suiteapp1.0` and on `suitebundle` did not skip that line — the line it
+                          matched was updated, and a mapped line whose `line` id no existing line held
+                          failed the record as it does with no Create Line row. One mapping with that
+                          row therefore wrote its line on the two older versions and skipped it on
+                          `suiteapp2.0`. A source boolean `false` with `dataType: boolean` skipped its
+                          line on all three versions; `hardCodedValue: "false"` with no `dataType`,
+                          `hardCodedValue: "true"` with `dataType: boolean`, and no Create Line row
+                          wrote the line on all three. A source boolean with no `dataType`, a source
+                          text, `"F"` and an add were not run on the two older versions.
+                        - |-
+                          To change existing lines, key the lines (see `isKey`) and map no Create Line
+                          row: on that sales order update keyed on `line`, a mapped line updated the
+                          line holding that id on `suiteapp2.0`, `suiteapp1.0` and `suitebundle` alike.
+                          Map Create Line from a per-line boolean only to leave some of a record's
+                          lines out: on a sales order add (`suiteapp2.0`), of two mapped `item` lines
+                          the one whose value was `false` was not created.
+                        - |-
+                          A key does not leave out a mapped line that matches no existing line — the
+                          sublist's description says what happens to it — while on the `suiteapp2.0`
+                          sales order update a false Create Line left a line out whether it matched or
+                          not: a mapped line whose `line` id no existing line held, with Create Line
+                          `false`, was skipped and the record saved.
                         - |-
                           Which line field exists depends on the NetSuite account: a sales order line's
                           location is `location` unless the account's Intercompany Cross-Subsidiary
@@ -1002,14 +1430,33 @@ NetsuiteDistributed:
                           line failed — the location was validated against a line that had no item
                           yet; moved below the `item` row, the same mapping saved.
                     hardCodedValue:
-                      type: string
-                      description: Static value for this sublist field.
+                      type: [string, 'null']
+                      description: |-
+                        Static value for this sublist field, set on every line. Null and an empty
+                        string are values too, and when a row also holds an `extract`, the
+                        `hardCodedValue` is the one used (see `mapping.fields[].hardCodedValue`).
+                      x-celigo-ai-guidance:
+                        - |-
+                          Observed on the `item` lines of a sales order: a null `hardCodedValue`
+                          came out as `null` on every line and an empty string as `""`, in the
+                          mapping preview and through `imports.runMapping` on `suiteapp2.0`; with
+                          an `extract` beside it, each line still got the `hardCodedValue`.
+                        - |-
+                          Keep a saved null when rewriting a mapping: without it the row has no
+                          source. A sublist row with neither `hardCodedValue` nor `extract` was
+                          accepted by the import save, yet in the mapping preview such a row
+                          failed the record (`TypeError`, `Cannot call method "indexOf" of
+                          undefined`), while `imports.runMapping` on `suiteapp2.0` left the
+                          column out of each line.
                     lookupName:
                       type: string
                       description: Reference to a lookup by name.
                     dataType:
                       type: string
-                      description: Data type hint for the field value.
+                      description: |
+                        Data type hint for the field value. What `number` gave for numeric text
+                        through `imports.runMapping` and in the mapping preview is under
+                        `mapping.fields[].dataType`.
                     internalId:
                       type: boolean
                       description: When true, the value is a NetSuite internal ID reference.
@@ -1066,10 +1513,26 @@ NetsuiteDistributed:
                           applied; with the flag off that line received the `default`.
                     extractDateFormat:
                       type: string
-                      description: Date format of the extracted value.
+                      description: |-
+                        Date format of the extracted value, as a Moment.js pattern; a sublist row
+                        reads it as a body row does (see `mapping.fields[].extractDateFormat`).
+                      x-celigo-ai-guidance:
+                        - |-
+                          Through `imports.runMapping` on `restletVersion: suiteapp2.0`, a line path
+                          (`lines[*].deliver`) with `YYYY-MM-DDTHH:mm:ssZ` and a time zone returned
+                          each line's own date (`2026-12-07T23:59:59-08:00`,
+                          `2026-12-09T23:59:59-08:00`), and a Handlebars `extract` with
+                          `extractDateFormat` and `extractDateTimezone` set returned `null` on every
+                          line — the field left out with `discardIfEmpty: true` — while the preview
+                          rendered a date per line.
+                          `mapping.fields[].extractDateFormat` has the patterns and the forms seen to
+                          send a date.
                     extractDateTimezone:
                       type: [string, 'null']
-                      description: Timezone of the extracted date value. Stored as `null` when not configured.
+                      description: |-
+                        Time zone of the extracted date value; a sublist row reads it as a body row
+                        does (see `mapping.fields[].extractDateTimezone`). Stored as `null` when not
+                        configured.
                     subRecordMapping:
                       type: object
                       description: |-
@@ -1123,6 +1586,69 @@ NetsuiteDistributed:
                           `celigo_inventorydetail` covers BOTH `inventorydetail` and
                           `componentinventorydetail` depending on the parent record.
                           Match trigger names on existing resources rather than synthesizing new ones.
+                        - |-
+                          **The row's own source and condition did not gate the subrecord.** On
+                          `invoice` adds through one-record sends (`restletVersion: suiteapp2.0`), an
+                          `item` list's `celigo_inventorydetail` row had its Inventory Detail opened on
+                          the line of a record its condition did not match, in each of three forms:
+                          `conditional.when: extract_not_empty` with `discardIfEmpty: true` and a
+                          Handlebars `extract` that rendered empty; `extract_not_empty` alone on a field
+                          the record lacked; `discardIfEmpty: true` alone on that field. The line held a
+                          non-inventory item and each send failed with `You cannot create an inventory
+                          detail for this item.`, while the same record with no subrecord row saved. The
+                          mapping preview and `imports.runMapping` rendered the subrecord in all three
+                          forms. No other `conditional.when` value was probed on a subrecord row.
+                        - |-
+                          **The nested rows decide which lines get the subrecord.** In the same sends,
+                          with every nested row's `extract` a Handlebars condition on a field of the
+                          line's own element, a line that did not match had no subrecord opened and the
+                          invoice saved, and a line that matched had it opened. A nested row with a
+                          hard-coded value yields on every line: with one, the preview and
+                          `imports.runMapping` rendered the subrecord on every line of a record the
+                          enclosing row's condition did not match, and a send opened it on a line that
+                          carried a non-inventory item. To keep a subrecord off some lines, write every
+                          nested row so that it yields nothing there, from a field those lines' elements
+                          carry (see `mapping`).
+                        - |-
+                          **`item[*].celigo_ignore_current_line_invdetail_subrecord` kept an Inventory
+                          Detail off a line on `suiteapp1.0`, not on `suiteapp2.0`.** Probed on
+                          `invoice` adds with a `celigo_inventorydetail` row whose nested rows yielded
+                          on every line. On `restletVersion: suiteapp1.0`, a row of the same list with
+                          that `generate` and the value `true` — hard-coded, or from an `extract` that
+                          is a Handlebars condition on a field of the record outside its lines — left
+                          the subrecord unopened and the invoice saved; where the row was `false` or
+                          rendered nothing, the subrecord was opened. An `extract` with no reference to
+                          a field of the line rendered on the record's first line only, and a two-line
+                          record's second line got the subrecord; wrapped in a reference to the line —
+                          `{{#if <lines>[*].<lineField>}}{{#compare <recordField> "!=" "<value>"}}true{{/compare}}{{/if}}`
+                          — it rendered on both lines and the invoice saved. On `suiteapp2.0` no send
+                          of this row kept the subrecord off. In standard record mode it was opened
+                          with the row hard-coded `true` or `false`, with an `extract` that is a
+                          Handlebars condition on a record field (rendering `true`, or nothing) and
+                          with an `extract` that is a plain record field (`true`, `false`); the
+                          SuiteApp's trace, read for the hard-coded `true` and the Handlebars `true`
+                          sends, showed the line carrying `true`. In dynamic record mode
+                          (`celigo_recordmode_dynamic`) only a hard-coded `true` was sent: the trace
+                          showed the line carrying it and the subrecord opened. The line-reference
+                          wrap was not sent on `suiteapp2.0`. The mapping preview and
+                          `imports.runMapping` rendered the subrecord beside the row either way. So on
+                          `suiteapp1.0` this row limits an Inventory Detail by a value the lines do not
+                          carry; on `suiteapp2.0` the sends above did not, and what kept one off there
+                          was the nested rows.
+                        - |-
+                          **Prove an invoice's Inventory Detail row on one saved record.** Neither the
+                          mapping preview nor `imports.runMapping` showed whether NetSuite would open
+                          the subrecord. On `invoice` adds, the same
+                          `celigo_inventorydetail` row and line had the Inventory Detail opened with no
+                          `customform` row and with each of four of the account's invoice forms
+                          hard-coded in one, and were refused with a fifth — `Failed to create,
+                          update/transform record because Field inventorydetail is not a subrecord
+                          field.`, code `field_1_is_not_a_subrecord_field`; on
+                          `restletVersion: suiteapp1.0`, `Sublist item field inventorydetail is not a
+                          subrecord field`, code `sublist_1_field_2_is_not_a_subrecord_field` — with
+                          another item, a line-level location and a `preMap` hook alike. Both engines
+                          rendered the subrecord for the refused form. Which setting of a transaction
+                          form decides it was not established.
                       properties:
                         recordType:
                           type: string
@@ -1153,11 +1679,42 @@ NetsuiteDistributed:
                           type: object
                           description: |
                             Nested `{fields, lists}` mapping for the
-                            subrecord.  Identical shape to the
-                            top-level `netsuite_da.mapping`.
-                            Subrecords often have empty `fields` and
-                            only a sublist (e.g. `inventorydetail` →
+                            subrecord, in the shape of the top-level
+                            `netsuite_da.mapping`.  Each row's
+                            `extract` is a path inside the element
+                            `jsonPath` selects for the sublist line
+                            the subrecord sits on: with `jsonPath`
+                            naming the line array, that line's element
+                            — not the source record; with `$`, the
+                            source record itself.  Subrecords often
+                            have empty `fields` and only a sublist
+                            (e.g. `inventorydetail` →
                             `inventoryassignment`).
+                          x-celigo-ai-guidance:
+                            - |-
+                              Write each nested row's `extract` as a path inside one line's element: a field of
+                              the element (`binId`, `quantity`) or an array under it (`picks[*].binId`). In the
+                              mapping preview of an invoice whose lines sat under `lines` (`jsonPath: lines`),
+                              rows written that way rendered an Inventory Detail on every line with that line's
+                              own values — one assignment from the element's fields, or one per entry of the
+                              array under it.
+                            - |-
+                              In the same preview, nested rows written from the source record root
+                              (`lines[*].binId`, `lines[*].quantity`) rendered no subrecord on any line and raised
+                              no mapping error under `jsonPath: lines`. Under `jsonPath: $` they rendered every
+                              line's assignments on the first line and none on the others, and rows written
+                              inside the line (`binId`, `quantity`) rendered no subrecord.
+                            - |-
+                              Under `jsonPath: lines`, a field of the source record outside the line (an
+                              order-level location or bin) is not readable from a nested row: in the same preview
+                              such an `extract`, bare or inside `{{ }}`, rendered an empty value beside the
+                              line's own quantity. A value every line needs has to be on each line's element
+                              before the mapping runs.
+                            - |-
+                              A preview that shows no subrecord is not by itself a wrong path: in the same
+                              preview, correctly written rows rendered no subrecord on a line whose element
+                              carried none of the values they name, and rendered the subrecord with an empty
+                              value where the element carried some of them.
                         lookups:
                           type: array
                           description: |
@@ -1248,7 +1805,11 @@ NetsuiteDistributed:
                           The condition is one of the fixed `when` values — the same
                           closed set as body rows, with no predicate over a source
                           field; `extract_not_empty` skips the row on the lines whose
-                          extract is empty and leaves that line's field unset. Two
+                          extract is empty and leaves that line's field unset. The one
+                          subrecord row probed with it — an `invoice` `item` list's
+                          `celigo_inventorydetail` row on `restletVersion: suiteapp2.0` —
+                          had its Inventory Detail opened on a line whose extract was
+                          empty (see `subRecordMapping`). Two
                           sublist rows with the same `generate` are not a fallback
                           pair either, and the order rule is not the body rows': among
                           extract rows the last row decides each line alone (a skipped
@@ -1275,7 +1836,7 @@ NetsuiteDistributed:
                           x-enumDescriptions:
                             record_created: Apply this mapping only when a new record is being created.
                             record_updated: Apply this mapping only when an existing record is being updated.
-                            extract_not_empty: Apply this mapping only when the extracted source value is non-empty.
+                            extract_not_empty: Apply this mapping only when the extracted source value is non-empty; on an `invoice` `item` list's `celigo_inventorydetail` row (`suiteapp2.0`) it did not keep the Inventory Detail off the line.
                             lookup_not_empty: Apply this mapping only when the lookup named by `lookupName` returns a value.
                             lookup_empty: Apply this mapping only when the lookup named by `lookupName` returns no value.
                             ignore_if_set: Skip this mapping if the target field already has a value.
@@ -1284,10 +1845,12 @@ NetsuiteDistributed:
             Sublist (line-item) mappings. Each entry maps source data to a NetSuite sublist.
 
             Each mapped line updates the one existing line whose key fields hold the same values: its
-            `isKey` fields, or, with none, the sublist's default key. The existing lines are the stored
-            record's on an update, and on a transform (`Created From`: the body field
-            `celigo_nlobjTransformId` holds the source transaction's internal id) the lines the transform
-            fills in. Default keys:
+            `isKey` fields; with none, the `line` value the mapped line carries; with neither, the
+            sublist's default key. A mapped line none of these placed is matched by its `linenum`, a
+            position. The existing lines are the stored record's on an update, and on a transform
+            (`Created From`: the body field `celigo_nlobjTransformId` holds the source transaction's
+            internal id) the lines the transform fills in: an item fulfillment created from a partially
+            fulfilled sales order held only the order's unfulfilled line. Default keys:
 
             - the item (`item`, else `itemkey` or `itemname`) on item fulfillments, item receipts,
               invoices, cash sales, cash refunds, return authorizations, bin worksheets, inbound shipment
@@ -1297,37 +1860,78 @@ NetsuiteDistributed:
             - `docnumber` on a deposit's `payment` sublist;
             - `vendor` and `language` on an item record's `itemvendor` and `translations` sublists.
 
-            A sublist with neither, such as a sales order's or purchase order's `item`, matches nothing, so
-            an update adds every mapped line after the existing ones. Two matching lines fail the record
-            with `MULTIPLE_LINES_WITH_SAME_KEYS` ("Multiple lines found with keys item=<value> ..."). A
-            line that matches none is added as a new line, which an item fulfillment's `item` sublist
-            refuses with `SSS_INVALID_SUBLIST_OPERATION`: its lines are its order's.
+            Mapped with no key, no `line` and no `linenum`, a sublist that has no default key, such as a
+            sales order's or purchase order's `item`, matches nothing, so an update adds every mapped line
+            after the existing ones. Two matching lines fail the record with `MULTIPLE_LINES_WITH_SAME_KEYS`
+            ("Multiple lines found with keys item=<value> ..."). A line that matches none is added as a
+            new line, which an item fulfillment's `item` sublist refuses with
+            `SSS_INVALID_SUBLIST_OPERATION`: its lines are its order's. A fulfillment request refused an
+            added line with the same error. On a sales order update keyed on `line`, a mapped line whose
+            id no existing line held was not added either: on `restletVersion` `suiteapp2.0`,
+            `suiteapp1.0` and `suitebundle` alike the record failed with `Failed to save record because
+            The record has been deleted since you retrieved it.`
+
+            On an item fulfillment being created from an order, each line's `line` held the order line's
+            id, the same value as its `orderline`; on a saved item fulfillment `line` held the
+            fulfillment's own line id and `orderline` the order line's.
 
             On a fulfillment created from an order, a kit's lot-managed components are lines of their own
             under the kit's line, each with its own `line` and `orderline` (the component's own order
             line) and `kitmemberof` holding the kit line's id; the inventory detail belongs on those
             component lines, and a kit line refuses it. Serial- and bin-managed components were not read.
+
+            An `apply` sublist's lines are NetSuite's own and take no new line: see `lists[].generate`.
           x-celigo-ai-guidance:
             - |-
               To make an update replace a sublist's lines, also map the body field
               `celigo_replaceAllLines_<sublist id>` (for example `celigo_replaceAllLines_item`) to `true`:
               the existing lines no mapped line matched are removed, then the mapped lines are written. Where
               lines can't be removed it clears them instead: `itemreceive` false on an item fulfillment or
-              item receipt, `apply` false on an `apply` sublist. On a sublist with no `isKey` field and no
-              default key every existing line is unmatched, so all are replaced; with a default key, the lines
-              it matches stay.
+              item receipt, `apply` false on an `apply` sublist. On a sublist with no `isKey` field, no mapped
+              `line` or `linenum` and no default key every existing line is unmatched, so all are replaced;
+              the lines a key, a mapped `line` or `linenum`, or a default key matches stay. The row's value
+              is read as written: see `mapping.fields[].generate`.
             - |-
               Key an update on a value each line holds once: a line id the record's create wrote to a line
               field, or, on a fulfillment, the order line's id mapped to `orderline`. Keying on the item fails
               with `MULTIPLE_LINES_WITH_SAME_KEYS` when an order holds the same item on two lines, and records
               that already hold repeated lines fail the same way once a key is set.
             - |-
-              A key field is read from the existing lines, never written, so a read-only field keys as well
-              as a writable one. The mapper's "Items : Line ID" is `line` (the fulfillment's own line number;
-              on a fresh full transform it held the same ids as `orderline`) and "Items : Line Number" is `linenum`;
+              For an update that must change existing lines only, the key is what decides which line a
+              mapped line updates; it does not keep out a mapped line that matches none, which is added or
+              fails the record as the description says. The line row `celigo_createline` (the mapper's
+              "Items : Create Line") is not an update-only setting: on a sales order's `item` lines
+              (`restletVersion: suiteapp2.0`) a line whose Create Line value was boolean `false` was
+              skipped whole, neither added nor updated (see `fields[].generate`). On a sales order
+              update on `suiteapp1.0` and `suitebundle`, `hardCodedValue: "false"` with `dataType:
+              boolean` changed nothing: the line it matched was updated and a line that matched none
+              failed the record, as with no Create Line row.
+            - |-
+              A key is matched against the values the existing lines hold, so a read-only field keys as
+              well as a writable one. The mapper's "Items : Line ID" is `line` and "Items : Line Number" is
+              `linenum` (zero-based on `restletVersion: suiteapp2.0`: `0` matched the first line);
               `orderline` and `kitmemberof` are not in its picker — type `item[*].orderline` /
               `item[*].kitmemberof` as the destination (the metadata id form of a sublist field; the
               document stores `orderline` / `kitmemberof` under `lists[]` with `generate: item`).
+            - |-
+              While an item fulfillment is being created from an order, `line` and `orderline` both held
+              the order line's id, in standard and dynamic record mode: the id reached its line mapped to
+              `line`, with or without `isKey`, and mapped to `orderline` marked `isKey`. On a saved item
+              fulfillment `line` is the fulfillment's own line id — it read 0, 3 and 6 where `orderline`
+              read 2, 5 and 6 — so key the order line's id on `orderline` there. A fulfillment request was
+              not run.
+            - |-
+              A mapped row reaches only a line the transform filled in. An item fulfillment held one of a
+              pending order's six item lines and only the unfulfilled line of a partially fulfilled order,
+              and a row for any other line — the order line already fulfilled, a value no line held —
+              matched nothing and failed `SSS_INVALID_SUBLIST_OPERATION`, as an `orderline` key and as a
+              `line` value alike. When an import saves most records and fails some this way, read the failing
+              order's line before changing the key.
+            - |-
+              A transform with no line to fill fails before any mapped line is read: an item fulfillment
+              from an order whose open lines were already picked and packed failed `VALID_LINE_ITEM_REQD`
+              (`You must have at least one valid line item for this transaction`), and its stored trace
+              held the transform call alone.
             - |-
               Kit components on a fulfillment: the item is the only default key that reaches a component
               line, so a component two kit lines share fails with `MULTIPLE_LINES_WITH_SAME_KEYS`. Keying the
@@ -1336,7 +1940,8 @@ NetsuiteDistributed:
               carries the kit's order line on its component rows, keep the item as a key and add
               `item[*].kitmemberof` mapped from that line id as a second key, keep the kit rows in the list
               (their empty `kitmemberof` matches the kit line) with `item[*].celigo_ignore_current_line_invdetail_subrecord`
-              true so no inventory detail is written on them, and build the inventory detail from each
+              true so no inventory detail is written on them (on an `invoice` add that row was not honoured
+              on `restletVersion: suiteapp2.0` — see `subRecordMapping`), and build the inventory detail from each
               component row's own picks; component rows alone leave every kit line unfulfilled (`You must
               enter at least one line item for this transaction`). When the source can supply each
               component line's own order line id, key every row on `orderline` instead.
@@ -1399,7 +2004,9 @@ NetsuiteDistributed:
               Handlebars inside the expression is rendered against the
               whole source record before the search runs; a lookup on a
               sublist row reaches the current line through
-              `<array>[*].<field>` (for example `line_items[*].sku`).
+              `<array>[*].<field>` (for example `line_items[*].sku`), or
+              through `*.<field>` when the source record is itself an
+              array of rows.
             x-celigo-ai-guidance:
               - |-
                 ## Evaluation context — the whole source record, no `record.` prefix
@@ -1426,6 +2033,13 @@ NetsuiteDistributed:
                 audit diff shows `<array>[*].` removed from the expression
                 right before such errors began, that edit is the cause; do
                 not look for a line missing the field.
+
+                When the source record is itself an array of rows there is
+                no array to name, and the line's field is `{{{*.<field>}}}`.
+                Through `imports.runMapping` on `suiteapp2.0`, `{{{Item}}}`
+                and `{{{0.Item}}}` gave every line the first row's value and
+                `{{{[*].Item}}}` failed the record — the last section of
+                this guidance has every form.
               - |-
                 ## Rendered unmatched
 
@@ -1520,26 +2134,61 @@ NetsuiteDistributed:
               - |-
                 ## The engine's helper set is the installed bundle's
 
-                The Handlebars in an `expression` is evaluated by the Celigo
-                bundle installed in the NetSuite account, whose helper set
-                is smaller than the platform's Handlebars catalog. A helper
-                it lacks fails the record with
+                In the mapping preview and in a `suiteapp1.0` or `suitebundle`
+                import run the Handlebars in an `expression` is evaluated by
+                the Celigo bundle installed in the NetSuite account, whose
+                helper set is smaller than the platform's Handlebars catalog.
+                A helper it lacks fails the record there with
                 `INVALID_HANDLE_BAR_EXPRESSION` / `Could not compile handle
                 bar "<expression>" because "Missing helper: "<name>""` —
-                in the preview (under `data.returnedObjects.mappingErrors`,
-                observed for `{{{pluck line_items[*].tax_lines 'price'}}}`
+                in the preview under `data.returnedObjects.mappingErrors`
+                (observed for `{{{pluck line_items[*].tax_lines 'price'}}}`
                 and `{{{eq line_items[*].sku "CA-011"}}}` as the criterion
-                value of a sublist-row lookup) and at runtime — although
+                value of a sublist-row lookup), in the two runs for
+                `{{{pascalcase name}}}` — although
                 the same expression renders on the platform's Handlebars
-                processor (the Playground). Examples of helpers observed
+                processor (the Playground). On `restletVersion: suiteapp2.0`
+                the `pascalcase` criterion did not fail: `imports.runMapping`
+                returned the lookup with its criteria rendered (`expression:
+                [["companyname","is","KickoffF334Probe"]]`), and an import
+                run went on past the lookup. Examples of helpers observed
                 present and missing are on `mapping.lists[].fields[].extract`
-                (the engine is the same for both); a helper named in neither
-                list is proven only by the preview. On that error switch to a
-                helper the engine has, never retry the same one; the preview
-                is the check for an expression it evaluates (the forms
-                above), and a block-first `[*]` lookup expression on the
-                sublist's first row is checked in both row orders (the
-                section above).
+                (the bundle's engine is the same for both). For the preview
+                and for a `suiteapp1.0` or `suitebundle` run, a helper named
+                in neither list is proven only by the preview, and on that
+                error switch to a helper the bundle has, never retry the same
+                one; on `suiteapp2.0` a `Missing helper` is the preview's
+                refusal alone (the run above), and `imports.runMapping` shows
+                the criteria as the platform rendered them. The preview is
+                the check for what it evaluates (the forms above), and a
+                block-first `[*]` lookup expression on the sublist's first
+                row is checked in both row orders (the section above).
+              - |-
+                ## A source record that is itself an array of rows
+
+                When the source record is itself an array of rows (what a
+                source that groups its rows hands on), a sublist row's
+                lookup reaches the current row with `*.<field>` and a body
+                row's lookup reads the first row by the bare field name.
+                With `{{{*.Item}}}` each line's criteria carried its own
+                row's value in `imports.runMapping` on `suiteapp2.0`, and
+                the mapping preview resolved each line's item; with
+                `{{{Location}}}` on a body row the criteria carried the
+                first row's value, and the preview resolved that record.
+                `{{{Item}}}` and `{{{0.Item}}}` on a sublist row gave every
+                line the first row's value in `imports.runMapping`.
+                `{{{[*].Item}}}` is read by the preview only: the preview
+                resolved each line's item, and `imports.runMapping` failed
+                the record with `handlebars_template_parse_error` —
+                `Unable to process lookup search key for field "item":
+                Failed to generate lookup expression from template:
+                itemid,is,{{{.0.Item}}}`. On a body row,
+                `{{{*.Location}}}`, `{{{0.Location}}}` and
+                `{{{[0].Location}}}` each came back from
+                `imports.runMapping` with an empty value and no error,
+                while the preview refused the first with
+                `INVALID_HANDLE_BAR_EXPRESSION` and searched on the first
+                row's value for the other two.
           operator:
             type: string
             description: |-

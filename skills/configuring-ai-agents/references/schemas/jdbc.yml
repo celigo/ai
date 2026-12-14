@@ -69,6 +69,10 @@ Jdbc:
         form so builders produce connectable configurations.
       description: |
         Execution strategy for the SQL operation. REQUIRED. Must be an array with one value.
+        Sent with `per_record` or `per_page`, `mappings` (Mapper 2.0) and `mapping`
+        (Mapper 1.0) are not stored — the save answers 201 / 200 and the import holds
+        neither — so a renamed column or a fixed value is written in the SQL in `query`;
+        `bulk_insert` keeps them.
 
         **Decision tree**
 
@@ -158,7 +162,7 @@ Jdbc:
             query."), on create and on update.
           x-celigo-ai-guidance:
             - |-
-              Write both table placeholders with triple braces and the `import.jdbc.bulkLoad.` path. Bare `tableName` and `preMergeTemporaryTable`, and the `import.rdbms.bulkLoad.` path used by rdbms imports, are not in the JDBC template model, so the load fails. Double braces HTML-escape the value, which breaks a quoted identifier such as `"SCHEMA"."TABLE"`.
+              Write both table placeholders with triple braces and the `import.jdbc.bulkLoad.` path. Bare `tableName` and `preMergeTemporaryTable`, and the `import.rdbms.bulkLoad.` path used by rdbms imports, are not in the JDBC template model.
         aggregation:
           type: object
           description: |-

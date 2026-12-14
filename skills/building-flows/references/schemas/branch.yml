@@ -80,6 +80,16 @@ Branch:
             operation extract must be called by a Type Conversion Operation but was called
             by equals." (the message names the operator that held it).
 
+            A Handlebars operand renders here as it does in `Filter.expression.rules`,
+            HTML-escaped the same way. A helper that needs its argument
+            (`"{{jsonSerialize record.flag}}"`) makes the branch not match a record that lacks
+            the field wherever the helper is evaluated, which includes a two-operand `or`
+            whose other operand is true (`and` and `or` always evaluate their first two
+            operands): the record goes to the next branch that takes it, and a test run
+            records `HANDLEBARS_EVALUATION_ERROR` (source `connector`) for it on the router's
+            step and on the step before the router. A type-converted `extract` of the missing
+            field raises no error.
+
             Example — route records whose `isDeleted` field is the string "false":
             ```json
             ["equals", ["string", ["extract", "isDeleted"]], "false"]

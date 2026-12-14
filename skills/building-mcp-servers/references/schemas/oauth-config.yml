@@ -94,8 +94,9 @@ OAuthConfig:
       type: ["string", "null"]
       description: |-
         OAuth client secret used with `clientId` for introspection. Masked
-        as `"******"` in response payloads; sending the masked value on
-        PUT is treated as "leave unchanged".
+        as `"******"` in response payloads. For security reasons, always
+        re-enter this field in plaintext on every `PUT` request; do not echo
+        the masked `"******"` value from a `GET` response.
   # Inline-OAuth pairing rule:
   # issuerURL without audience -> 422 "Expected field: oauth.audience to be present.";
   # audience without issuerURL -> 422 "Expected field: oauth.issuerURL to be present."

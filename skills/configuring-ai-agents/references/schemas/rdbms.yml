@@ -103,6 +103,7 @@ Rdbms:
         SQL statements to execute; required when queryType is `["per_record"]`, `["per_page"]`, or `["first_page"]`, and typically contains a single statement.
         Each element is a complete SQL statement as a plain string — never a single bare string and never an array of objects (objects cause a Cast error).
         Inject values from the incoming record with Handlebars using the `record.` prefix: double braces for strings and dates (`{{record.name}}`; the platform quotes the value and escapes its apostrophes) and triple braces for numbers (`{{{record.quantity}}}`).
+        With `queryType` `per_record`, `per_page` or `first_page` the statement reads the record as it arrives at the step, under the source's own field names: such an import stores no mappings (see `queryType`), so a column named differently from its source field reads the source field, and a fixed value is a literal in the statement.
         Rendering is strict: a reference the render model cannot resolve (a bare `{{name}}` without prefix, or `record.*` when the arriving record is a grouped array) fails the step with `cannot_evaluate_handlebars` — it does not render an empty value.
         `record` and `rows` are aliases chosen by the arriving data's shape: an object record binds `record` (`rows` undefined); a grouped array-record (e.g. upstream `groupByFields`) binds `rows` (`record` undefined) — address grouped rows as `{{rows.0.field}}` or iterate `{{#each rows}}`.
         Double braces (`{{record.field}}`) output a string value wrapped in single quotes with embedded quotes doubled, while triple braces output it raw; block helpers such as `{{#each}}` and `{{#if}}` use double braces as normal. In Snowflake queries a JSON number or boolean renders bare under double braces too (observed in export queries).
@@ -111,6 +112,9 @@ Rdbms:
         - |-
           Use Handlebars to inject values from incoming records.
           RDBMS queries REQUIRE the `record.` prefix on every field substitution.
+        - |-
+          ## RENAMED COLUMNS AND FIXED VALUES GO IN THE STATEMENT
+          With `queryType` `per_record`, `per_page` or `first_page` nothing renames a field or adds a value before the statement runs: `mappings` sent with the import are not stored (see `queryType`). Write the source field's own name in the value and a fixed value as a literal — `INSERT INTO orders (order_total, batch_id) VALUES ({{{record.orderTotal}}}, 1)` for a source field `orderTotal` loaded into the column `order_total` with a fixed `batch_id`. Observed in flow runs on Snowflake: `record` (`per_record`) and each `batch_of_records` entry's `record` (`per_page`, `first_page`) are the record as it arrived. A statement that reads a destination-named field the record does not carry fails the record there (`per_record`, `{{{record.order_total}}}`: `cannot_evaluate_handlebars`, "order_total" not defined in the model) or, behind a guard in a per-page loop (`{{#if (eq this.record.order_total null)}}NULL{{else}}{{this.record.order_total}}{{/if}}`), writes NULL.
         - |-
           ## FORMAT — ARRAY OF STRINGS
           This field is an ARRAY OF STRINGS, not a single string and not an array of objects.
@@ -214,31 +218,39 @@ Rdbms:
         always, with the option disabled (and bulk_insert the default) while the connection routes
         through an on-premise agent (_agentId), its mssql.authType is not azure-service-principal,
         or its azuresynapse.staging lacks adlsGen2.storageAccount, adlsGen2.container or folder
-        (imports/rdbms/azuresynapse.js getSynapseBulkLoadGap, no flag); Google BigQuery,
+        (imports/rdbms/azuresynapse.js getSynapseBulkLoadGap, no flag); Microsoft Fabric Warehouse
+        always, with the option disabled (and bulk_insert the default) while the connection's
+        fabric.staging.strategy is not onelake (imports/rdbms/fabricdatawarehouse.js
+        stagingBlocksBulkLoad, no flag); Google BigQuery,
         Microsoft SQL Server (cloud connections only) and Amazon Redshift when the account's
         enableSizeBasedAggregation feature flag is on for that database (Redshift only once its
         updated import form has reached the account as well) — and to bulk_insert otherwise.
         Encoded to mirror the form so builders produce connectable configurations.
       description: |-
         Execution strategy for the SQL operation, which determines the required companion field: per_record, per_page, and first_page require `query`; bulk_insert requires `bulkInsert`; bulk_load requires `bulkLoad`.
-        Prefer the highest-performance type the operation supports: bulk_load (Snowflake, Google BigQuery, Microsoft SQL Server on a cloud connection, Azure Synapse and Amazon Redshift — handles INSERT, upsert via `bulkLoad.primaryKeys`, and custom merge or ignore-existing logic via `bulkLoad.overrideMergeQuery`), then bulk_insert for pure INSERTs, then per_page, then per_record only when the logic cannot be expressed as a batch operation.
+        Prefer the highest-performance type the operation supports: bulk_load (Snowflake, Google BigQuery, Microsoft SQL Server on a cloud connection, Azure Synapse, Microsoft Fabric Warehouse and Amazon Redshift — handles INSERT, upsert via `bulkLoad.primaryKeys`, and custom merge or ignore-existing logic via `bulkLoad.overrideMergeQuery`), then bulk_insert for pure INSERTs, then per_page, then per_record only when the logic cannot be expressed as a batch operation.
         For UPDATE, UPSERT, or ignore-existing logic on databases without bulk_load support, use per_page or per_record with `query` — bulk_insert has no duplicate-checking logic. Prefer per_page when the statement can loop `batch_of_records`, and use per_record when the SQL can't be written as one batch statement.
         Set a single value; do not combine types or use the legacy INSERT and UPDATE values.
+        The import's mappings run only with bulk_insert and bulk_load, where each mapped field is a column written; with per_record, per_page and first_page a save stores no mappings on the import and the statement in `query` reads the record as it arrives.
         per_page statements render against the whole batch (`batch_of_records`) rather than a single record — loop with `{{#each batch_of_records}}...{{record.fieldName}}...{{/each}}`, with the same quoting as `query` (double braces for strings, triple for numbers).
 
-        `bulk_load` — Stages the records as files and loads them with the database's native COPY / bulk mechanism for maximum throughput; supports INSERT, upsert via bulkLoad.primaryKeys, and custom merge or ignore-existing logic via bulkLoad.overrideMergeQuery; available on Snowflake, Google BigQuery, Microsoft SQL Server (cloud connections), Azure Synapse and Amazon Redshift (NetSuite Analytics Warehouse has it through the JDBC import). The import form calls it "Use optimized bulk load (recommended for larger imports)" and, beside it, calls bulk_insert "Use batch insert SQL query". A connection that routes through an on-premise agent can't take it: the save is refused with 422 `bulk_load_agent_not_supported`.
+        `bulk_load` — Stages the records as files and loads them with the database's native COPY / bulk mechanism for maximum throughput; supports INSERT, upsert via bulkLoad.primaryKeys, and custom merge or ignore-existing logic via bulkLoad.overrideMergeQuery; available on Snowflake, Google BigQuery, Microsoft SQL Server (cloud connections), Azure Synapse, Microsoft Fabric Warehouse and Amazon Redshift (NetSuite Analytics Warehouse has it through the JDBC import). The import form calls it "Use optimized bulk load (recommended for larger imports)" and, beside it, calls bulk_insert "Use batch insert SQL query". A connection that routes through an on-premise agent can't take it: the save is refused with 422 `bulk_load_agent_not_supported`.
         `bulk_insert` — Batch INSERT via multi-row VALUES clause for efficient bulk data loading; has no upsert or ignore-existing logic and is available for all RDBMS types.
         `per_page` — Executes one SQL statement per page (batch) of records; available for all RDBMS types.
         `per_record` — Executes one SQL statement per record, giving full control over individual record SQL; available for all RDBMS types.
       x-celigo-ai-guidance:
         - '**CRITICAL: This field DETERMINES whether `query` or `bulkInsert` is required.**'
         - |-
+          ## MAPPINGS OR SQL — where a renamed column or a fixed value goes
+          - `["bulk_insert"]` / `["bulk_load"]`: in the import's `mappings` — each mapped field (`generate`) is a column of the destination table, so a rename is a mapping row and a fixed value a hard-coded row. On Snowflake a `bulk_insert` import that carries no mappings fails every record with `mapping_missing` ("Please ensure to provide the mapping for Bulk Import.").
+          - `["per_record"]` / `["per_page"]` / `["first_page"]`: in the SQL in `query`, which reads the source's own field names. Do not send `mappings` (Mapper 2.0) or `mapping` (Mapper 1.0) with these: a POST that carries either answers 201 and a PUT 200, and neither is stored (all three types, observed on Snowflake and PostgreSQL connections), and a PUT that changes a `bulk_insert` import to `per_page` removes the mappings it held. A PUT that changes a `per_page` import to `bulk_insert` and carries `mappings` keeps them.
+        - |-
           ## DECISION TREE (Follow in order):
 
           **STEP 0: Is this an update of an existing import?** Keep its query type unless the user asks to change it — an import set to bulk_insert stays bulk_insert when the request is about something else (the query type is additive and opt-in; nothing migrates). The steps below are for a NEW import or an explicit request to change the type.
 
           **STEP 1: Does the database support bulk_load?**
-          - Snowflake, Google BigQuery, Microsoft SQL Server (a cloud connection — not an on-premise agent connection), Azure Synapse and Amazon Redshift do (NetSuite Analytics Warehouse does through the JDBC import):
+          - Snowflake, Google BigQuery, Microsoft SQL Server (a cloud connection — not an on-premise agent connection), Azure Synapse, Microsoft Fabric Warehouse and Amazon Redshift do (NetSuite Analytics Warehouse does through the JDBC import):
             → **USE `["bulk_load"]`** with:
               - `bulkLoad.tableName` (required — omitting it fails the save with 422 `missing_required_field` "rdbms imports require a tableName.")
               - `bulkLoad.primaryKeys` for upsert/merge (auto-generates MERGE)
@@ -247,7 +259,8 @@ Rdbms:
               - No `bulkInsert` beside it (the server drops a `bulkInsert` sent with bulk_load)
           - **Amazon Redshift needs no AWS setup for bulk_load**: Celigo stages the files in Celigo-managed encrypted storage and Redshift loads them with COPY — no S3 bucket, IAM role, cluster role attachment or extra connection field. The save is accepted on either `redshift.authType` (accesskey and awsIam) and against a provisioned cluster or a Serverless workgroup alike. Never steer a Redshift import to bulk_insert for lack of setup.
           - **Azure Synapse lists bulk_load without any flag**: the import form disables the option (and defaults a new import to bulk_insert) while the connection routes through an on-premise agent, authenticates with a database user instead of a service principal (`mssql.authType` other than `azure-service-principal`), or has no ADLS Gen2 staging (`azuresynapse.staging` with `adlsGen2.storageAccount`, `adlsGen2.container` and `folder`). The API refuses a bulk_load import on a connection that routes through an on-premise agent (422 `bulk_load_agent_not_supported` on `rdbms.queryType`, on create and when an update moves the import onto such a connection; Azure Synapse and Microsoft SQL Server, live-verified 2026-11-13). It still saves one on a Synapse connection that authenticates with a database user and has no staging (201), so author it only when the connection meets all three; otherwise the form shows the stored bulk_load disabled with the gap named, and under the authentication gap warns that the import will not run until the connection uses a service principal.
-          - The import form shows the bulk_load option only when the account's `enableSizeBasedAggregation` feature flag is on for that database (BigQuery, SQL Server; Snowflake and Azure Synapse always show it). Amazon Redshift has two gates: its import form gains the option only with the form update that followed the bulk-load release — until that update reaches an account, no flag setting shows it there — and from then on the same flag gates it. The flag is the form's switch, not the API's — a Redshift bulk_load import saves on an account whose flag has no redshift entry (off, to the form) — so author it, and tell the user when the option appears on their import form: once the flag is on for the account, and on Redshift once the updated form has reached it as well. An answer that names only the flag is incomplete for Redshift. A form that does not list the option cannot show a stored bulk_load, and picking any listed query type there switches the import to that type (bulk_insert most often); today's forms keep a stored bulk_load through a plain save, while the updated Redshift form rewrites an unlisted bulk_load to bulk_insert on save — so until the option shows, a change to the import's query type goes through the API or this assistant, not the form.
+          - **Microsoft Fabric Warehouse lists bulk_load without any flag**: the import form disables the option (and defaults a new import to bulk_insert) while the connection's `fabric.staging.strategy` is not `onelake`. The API still saves a bulk_load import on a Fabric connection whose staging is absent or `none` (201, live-verified 2026-12-05), and the form then shows the stored bulk_load disabled with a message to add staging details to the connection; per the Help Center's Fabric import article such an import fails at its first run with an error that names the connection — so author it only when the connection stages in OneLake. Fabric Warehouse imports support Mapper 2.0 only: author `mappings`, never `mapping` (the API stores a Mapper 1.0 `mapping` sent on one as sent, 201).
+          - The import form shows the bulk_load option only when the account's `enableSizeBasedAggregation` feature flag is on for that database (BigQuery, SQL Server; Snowflake, Azure Synapse and Microsoft Fabric Warehouse always show it). Amazon Redshift has two gates: its import form gains the option only with the form update that followed the bulk-load release — until that update reaches an account, no flag setting shows it there — and from then on the same flag gates it. The flag is the form's switch, not the API's — a Redshift bulk_load import saves on an account whose flag has no redshift entry (off, to the form) — so author it, and tell the user when the option appears on their import form: once the flag is on for the account, and on Redshift once the updated form has reached it as well. An answer that names only the flag is incomplete for Redshift. A form that does not list the option cannot show a stored bulk_load, and picking any listed query type there switches the import to that type (bulk_insert most often); today's forms keep a stored bulk_load through a plain save, while the updated Redshift form rewrites an unlisted bulk_load to bulk_insert on save — so until the option shows, a change to the import's query type goes through the API or this assistant, not the form.
 
           **STEP 2: Database does NOT support bulk_load**
           - **Pure INSERT**: → **USE `["bulk_insert"]`** (requires `bulkInsert` object)
@@ -507,6 +520,8 @@ Rdbms:
             - |-
               ## IMPORTANT NOTES:
               - Omitting primaryKeys when required can result in data duplication, failed loads, or incorrect conflict handling.
+            - |-
+              On Microsoft Fabric Warehouse each key value must appear only once in a batch. Fabric does not enforce primary keys, so the load checks the staged records before the generated MERGE runs: a batch that holds the same key twice fails the import with an error that names the key columns and sample values, and the load neither removes duplicates nor chooses which record wins. Remove the duplicates before this step, choose keys that are unique for every record, or decide in an override statement (`overrideMergeQuery: true`) — the check does not run with the override on.
           examples:
             - ["id"]
             - ["INTERNAL_ID", "LOCATION_INTERNAL_ID"]
@@ -514,7 +529,7 @@ Rdbms:
           type: boolean
           description: |-
             When true, a custom merge query replaces the auto-generated MERGE statement, enabling ignore-existing logic, conditional updates, or multi-table operations ("Override merge/insert statement" on the import form).
-            The override SQL lives in `query` and references `{{{import.rdbms.bulkLoad.preMergeTemporaryTable}}}` for the staging table and `{{{import.rdbms.bulkLoad.tableName}}}` for the destination table. These are the only names for them: bare `tableName` and `preMergeTemporaryTable` without the path are not defined, and the load fails.
+            The override SQL lives in `query` and references `{{{import.rdbms.bulkLoad.preMergeTemporaryTable}}}` for the staging table and `{{{import.rdbms.bulkLoad.tableName}}}` for the destination table. These are the only names for them: bare `tableName` and `preMergeTemporaryTable` without the path are not defined, and the load fails. No other record or import field is defined in this statement: a reference such as `{{{record.ID}}}` or `{{{import.name}}}` fails the load.
             The SQL itself in this field fails the save: 422 `invalid_field` "Invalid value '<the statement>' for field 'rdbms.bulkLoad.overrideMergeQuery'. Reason: CastError."
           x-celigo-ai-guidance:
             - |-
@@ -522,11 +537,13 @@ Rdbms:
             - |-
               The statement runs after the files are loaded into the staging table: read from `{{{import.rdbms.bulkLoad.preMergeTemporaryTable}}}` and write to `{{{import.rdbms.bulkLoad.tableName}}}`; the form warns when the staging-table placeholder is missing. Use it for ignore-existing, conditional updates or multi-table work the generated MERGE cannot express — for example `INSERT INTO {{{import.rdbms.bulkLoad.tableName}}} (id, total) SELECT id, total FROM {{{import.rdbms.bulkLoad.preMergeTemporaryTable}}}`.
             - |-
-              Write both table placeholders with triple braces and the full `import.rdbms.bulkLoad.` path. Bare `tableName` and `preMergeTemporaryTable` without the path are not in the template model, so the load fails. Double braces escape the name as a quoted string literal (`'<staging table>'`), which the database rejects as a table reference.
+              Write both table placeholders with triple braces and the full `import.rdbms.bulkLoad.` path. Bare `tableName` and `preMergeTemporaryTable` without the path are not in the template model, so the load fails. Double braces escape the name as a quoted string literal (`'<staging table>'`), which the database rejects as a table reference. No other record or import field is defined in this statement: a reference such as `{{{record.ID}}}` or `{{{import.name}}}` fails the load.
+            - |-
+              On Microsoft Fabric Warehouse the override also decides what happens to records that share a key: the duplicate-key check that precedes the generated MERGE does not run with the override on, so a statement that must keep one row per key selects that row from the staging table itself. Fabric Warehouse has no savepoints or distributed transactions, so a statement with several parts cannot be partially rolled back. A save stores the switch and the statement as sent on a Fabric connection, with or without `primaryKeys` beside them (201, live-verified 2026-12-05).
         aggregation:
           type: object
           description: |-
-            How the staged files are cut and handed to the database. The import form writes it for a new bulk-load import when the account's `enableSizeBasedAggregation` flag is on for that database (Snowflake included — its form offers bulk_load without the flag but writes `aggregation` only with it; the Azure Synapse form writes `loadDataAsAvailable: false` for every new bulk-load import, no flag involved); the server fills `type` and `maxFileSizeInMB` when they are omitted, so `loadDataAsAvailable` is the only value to author.
+            How the staged files are cut and handed to the database. The import form writes it for a new bulk-load import when the account's `enableSizeBasedAggregation` flag is on for that database (Snowflake included — its form offers bulk_load without the flag but writes `aggregation` only with it; the Azure Synapse and Microsoft Fabric Warehouse forms write `loadDataAsAvailable: false` for every new bulk-load import, no flag involved); the server fills `type` and `maxFileSizeInMB` when they are omitted, so `loadDataAsAvailable` is the only value to author.
           properties:
             type:
               type: string
@@ -550,43 +567,10 @@ Rdbms:
                   The block outlives a query-type change — after a PUT that switches the import to bulk_insert and omits `bulkLoad`, the read-back still carries `bulkLoad.aggregation`. That is server behavior, not a failed write; do not re-send the document to clear it.
       description: |-
         Configuration for bulk loading: the records are staged as files and loaded with the database's native COPY / bulk mechanism for maximum throughput.
-        Required when queryType is `["bulk_load"]`; available on Snowflake, Google BigQuery, Microsoft SQL Server (cloud connections), Azure Synapse and Amazon Redshift.
+        Required when queryType is `["bulk_load"]`; available on Snowflake, Google BigQuery, Microsoft SQL Server (cloud connections), Azure Synapse, Microsoft Fabric Warehouse and Amazon Redshift.
       x-celigo-ai-guidance:
         - |-
-          Specifies whether bulk loading is enabled for relational database management
-          system (RDBMS) operations,
-          allowing for the efficient insertion of large volumes of data through a single,
-          optimized operation.
-          Enabling bulkLoad significantly improves performance during data import,
-          migration,
-          or batch processing by minimizing the overhead associated with individual row
-          inserts and leveraging database-specific bulk insert mechanisms.
-          This feature is particularly beneficial for initial data loads,
-          large-scale migrations, or periodic batch updates where speed,
-          resource efficiency, and reduced transaction time are critical.
-          Bulk loading may temporarily alter database behavior—such as disabling indexes,
-          constraints, or triggers—to maximize throughput,
-          and often requires elevated permissions and careful management of transactional
-          integrity to ensure data consistency.
-          Proper use of bulkLoad can lead to substantial reductions in processing time and
-          system resource consumption during large data operations.
-        - |-
-          ## FIELD BEHAVIOR:
-          - When set to true, the system uses optimized bulk loading techniques to insert data in large batches, greatly enhancing throughput and efficiency.
-          - When false or omitted, data insertion defaults to standard row-by-row operations, which may be slower and consume more resources.
-          - Typically enabled during scenarios involving initial data population, large batch imports, or data migration processes.
-          - May temporarily disable or defer enforcement of indexes, constraints, and triggers to improve performance during the bulk load operation.
-          - Can affect database locking and concurrency, potentially locking tables or partitions for the duration of the bulk load.
-          - Bulk loading operations may bypass certain transactional controls, affecting rollback and error recovery behavior.
-        - |-
-          ## IMPLEMENTATION GUIDANCE:
-          - Verify that the target RDBMS supports bulk loading and understand its specific syntax, capabilities, and limitations.
-          - Assess transaction management implications, as bulk loading may alter or bypass triggers, constraints, and rollback mechanisms.
-          - Implement robust error handling and post-load validation to ensure data integrity and consistency after bulk operations.
-          - Monitor system resources such as CPU, memory, and I/O throughput during bulk load to avoid performance bottlenecks or outages.
-          - Plan for potential impacts on database availability, locking behavior, and concurrent access during bulk load execution.
-          - Ensure data is properly staged and preprocessed to meet the format and requirements of the bulk loading mechanism.
-          - Coordinate bulk loading with maintenance windows or low-traffic periods to minimize disruption.
+          On Microsoft Fabric Warehouse a bulk load stages its files in the Lakehouse named on the connection, so the connection needs `fabric.staging.strategy: onelake`: the import form disables the option otherwise, while the API still saves a bulk_load import on a connection whose staging is absent or `none` (201, live-verified 2026-12-05). The load writes to a table that already exists — a Fabric import creates none — and each run stages in its own folder, deleted after the load whether the run succeeds or fails.
     updateLookupName:
       type: [string, 'null']
       description: Name of the lookup used for update operations in the legacy composite (queryType1) flow.

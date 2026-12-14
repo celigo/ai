@@ -1352,8 +1352,7 @@ NetSuite:
         real-time, event-driven exports when records change. Define the record type to listen
         to and the execution contexts and operations that trigger it.
     getList:
-      # Array, not object; stored occurrences are empty — the item shape below documents
-      # the getList record-reference semantics but is not observed populated.
+      # Array, not object.
       type: array
       description: |-
         Configuration for `getList` exports — a list of record references, each retrieving one
@@ -1369,6 +1368,11 @@ NetSuite:
           custom records with `typeId` instead of `type`; a `typeId` starting with
           "customtransaction" targets a custom transaction type. When both identifiers are
           present, `internalId` wins and `externalId` is ignored.
+        - |-
+          Observed on a lookup step: a Handlebars template in `internalId` or `externalId` is
+          not filled from the incoming record. The step's record is then NetSuite's refusal
+          (`unexpected_error` for `internalId`, `invalid_key_or_ref` for `externalId`), and
+          the run counts the record as a success, with no error raised.
       items:
         type: object
         properties:
