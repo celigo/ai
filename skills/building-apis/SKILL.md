@@ -343,7 +343,7 @@ The two work together: the lookup's `responseMapping` merges `customerId` onto t
 
 ## Observing Calls
 
-Look for an API's calls in its request history, the run index (`celigo apis request-history <id>`; builder-mode APIs only). It covers the last 5 minutes unless you pass a window (`--time-gte`, `--time-lte`), and a new call can take a while to appear. Then open that execution's trace with `celigo apis execution-logs <id> <executionId>`, one record per step or stage event; every logging mode that logs records the trace view, `basic` included. A response step is listed under its `id`, and its stage data can be read only when that id is the builder's own 11-character one: a response `id` you chose (`success`, `notFound`) is refused with 400 `invalid_exp_or_imp_id`, so read the step before it. The older request-log store (`celigo apis logs`) may hold nothing for current calls, and test runs appear in neither, so an empty result from one store doesn't prove the API wasn't called.
+Look for an API's calls in its request history, the run index (`celigo apis request-history <id>`; builder-mode APIs only). It covers the last 5 minutes unless you pass a window (`--time-gte`, `--time-lte`), and a new call can take a while to appear. Then open that execution's trace with `celigo apis execution-logs <id> <executionId>`, one record per step or stage event; every logging mode that logs records the trace view, `basic` included. Read one step's stage with `celigo apis execution-log-detail <id> <executionId>` (CLI 2026.12.3), taking `--export-or-import-id`, `--group-id` and `--record-id` from a step record (the API's own request step carries the API's id) and naming a `--stage`; `apis execution-logs --details` reads no stage for the API's own request step or its responses. An unknown or misspelled `--stage` answers an empty `logs` array with no error, so an empty result does not prove the name; `apiCall` and `routing` are two stages an API's own request step has been seen to record. A response step is listed under its `id`, and its stage data can be read only when that id is the builder's own 11-character one: a response `id` you chose (`success`, `notFound`) is refused with 400 `invalid_exp_or_imp_id`, so read the step before it. The older request-log store (`celigo apis logs`) may hold nothing for current calls, and test runs appear in neither, so an empty result from one store doesn't prove the API wasn't called.
 
 Change an API's logging only by patching `logging.mode` or `logging.debugUntil` (`celigo apis set <id> logging.mode=detailed`); a create or a full update ignores `logging` without an error. `noLogging` records no request history, and `standard`, `detailed` and a debug window need payload storage on the account (422 `payload_storage_required`). The modes are listed under `logging` in [base.yml](references/schemas/base.yml).
 
@@ -374,6 +374,8 @@ celigo apis clone <id> --api-version <version> --integration <integrationId> [--
 # Pipeline management
 celigo apis add-processor <id> <exportOrImportId> [--router <routerId>] [--branch <branchName>]
 celigo apis remove-processor <id> <exportOrImportId> [--router <routerId>] [--branch <branchName>]
+# Both resend the API and refuse one whose copy holds a masked ShipWorks password (CLI 2026.12.3):
+# make that change with `apis update`, the password re-entered
 celigo apis connections <id>
 celigo apis replace-connection <id> <connectionId> <newConnectionId>   # every step at once; returns {replacedNodeCount}
 
@@ -384,6 +386,7 @@ celigo apis unset-group <apiIds...>
 # Request history and logging
 celigo apis request-history <id> [--time-gte <iso>] [--time-lte <iso>]
 celigo apis execution-logs <id> <executionId> [--details]
+celigo apis execution-log-detail <id> <executionId> --export-or-import-id <id> --stage <stage> --group-id <gid> --record-id <rid>
 celigo apis set <id> logging.mode=<basic|standard|detailed|accountLevel|noLogging>
 celigo apis delete-execution-logs <id> --time-gte <iso> --time-lte <iso>   # irreversible
 celigo apis logs <id>                         # older request-log store

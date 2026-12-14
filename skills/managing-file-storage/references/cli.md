@@ -50,7 +50,7 @@ celigo storage upload ./orders.csv --parent <folderId> [--name "<stored name>"]
 celigo storage get <fileId> --fields name,status,size     # until status is active
 ```
 
-Leave out `--parent` (or pass `root`) for the account root. `upload` chooses a single PUT or a multipart upload by size, guesses the media type from the extension, and prints the new id. A name taken in the folder fails before any bytes move: `Could not initiate upload of <name>: STORAGE_ITEM_ALREADY_EXISTS`. An empty local file is refused -- storage holds no 0-byte files. When a multipart upload starts, the CLI prints the pending item's id; Ctrl-C cancels it, and an upload interrupted any other way is discarded with `celigo storage cancel-upload <fileId>`.
+Leave out `--parent` (or pass `root`) for the account root. `upload` chooses a single PUT or a multipart upload by size, guesses the media type from the extension (from CLI 2026.12.3, `.md` and `.markdown` as `text/markdown`, `.yaml` and `.yml` as `text/yaml`, `.log` as `text/plain`; an older CLI stored them as `application/octet-stream`, which an MCP server listing the file as a resource serves as a base64 blob, until `storage replace <id> <file>` sends the new type), and prints the new id. A name taken in the folder fails before any bytes move: `Could not initiate upload of <name>: STORAGE_ITEM_ALREADY_EXISTS`. An empty local file is refused -- storage holds no 0-byte files. When a multipart upload starts, the CLI prints the pending item's id; Ctrl-C cancels it, and an upload interrupted any other way is discarded with `celigo storage cancel-upload <fileId>`.
 
 ## 4. Organize: rename, move, copy, merge
 
