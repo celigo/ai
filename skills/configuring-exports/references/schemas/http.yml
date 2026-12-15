@@ -252,6 +252,37 @@ Http:
           (`"name" not defined in undefined`); beside a recognized `record` reference
           `{{data.name}}` failed the same way. Live-verified 2026-12-05 with one-record
           sends through an HTTP lookup step that received an object record.
+        - |-
+          On an export an async helper runs as its status export or result export
+          (`http.status._exportId` / `http.result._exportId` on the helper) this template
+          renders against the response to the request of the step that carries the
+          helper, not a flow record: the root holds that response's fields — the object
+          at the helper's `http.submit.resourcePath` when one is set. In the result
+          export the root also holds `statusRes`, the whole last status response, and
+          `asyncRes`, those same first fields again. A leading `data.` or `record.`
+          names the root, and so does a path that starts with neither:
+          `{{{data.jobId}}}`, `{{{record.jobId}}}` and `{{{jobId}}}` read a response
+          `{"jobId": "…"}` alike. A response that has a field of its own named `data`
+          is therefore read one level further — `{{{data.data.job_id}}}` or
+          `{{{record.data.job_id}}}` for `{"data": {"job_id": "…"}}`;
+          `{{{data.job_id}}}` fails the run. Read a field of the finished job from
+          `statusRes` by the path the status response has it at: for a status response
+          `{"data": {"status": "completed", "download_url": "…"}}` the result export
+          reads `{{{data.statusRes.data.download_url}}}`, and for a flat
+          `{"status": "completed", "download_url": "…"}` it reads
+          `{{{data.statusRes.download_url}}}`. A reference to a field the response does
+          not have — `{{{data.statusRes.download_url}}}` against the first of those —
+          fails the run with `handlebars_template_parse_error` (`"download_url" not
+          defined in the model`) before the request is sent. Handed to `replace` as
+          its argument (`{{{replace data.statusRes.download_url "a" "b"}}}`) the same
+          reference renders empty and the request is sent without the value, while a
+          read through an object that is not there
+          (`{{{replace record.data.statusRes.download_url "a" "b"}}}`) fails the run
+          with `Unable to read "download_url" from undefined`. Write a link in triple
+          braces: `{{…}}` URL-encodes it. `http.body` of both exports renders against
+          the same root. Live-verified 2026-11-11, 2026-12-11 and 2026-12-14 in flow
+          runs, with helpers carried by a source export and by an import step; a
+          helper on an API's or a Tool's step was not run.
         - 'The entire relativeURI can be defined using handlebars expressions to create dynamic paths:'
         - |-
           This value is combined with the baseURI defined in the associated connection to

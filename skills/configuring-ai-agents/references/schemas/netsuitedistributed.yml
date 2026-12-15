@@ -2084,6 +2084,50 @@ NetsuiteDistributed:
                 neither happens — the empty extract skips the row before the
                 search and the field is left out of the request.
               - |-
+                ## A `suiteapp2.0` lookup's Settings form lists nine operators; Handlebars or `isnot` as the operator showed an error in place of the filter
+
+                In the mapping editor of a `suiteapp2.0` import, the
+                Settings form of a mapping row's lookup draws this filter in
+                a builder whose operator list was seen to hold nine entries
+                — `is`, `equalto`, `on`, `anyof`, `noneof`, `isempty`,
+                `isnotempty`, `startswith`, `contains`. Two filters with an
+                operator outside that list were opened in that form:
+                Handlebars in the operator's place
+                (`["email","{{#compare kind '===' 'id'}}contains{{else}}is{{/compare}}","{{{email}}}"]`)
+                and the literal search operator `isnot`. For both, the form
+                showed `Invalid field definition for field:
+                lookup.expression` in red where the builder would be, with
+                the filter itself still shown as read-only text, while the
+                mapping preview searched with the same filter and the
+                `suiteapp2.0` run mapper rendered it. For those two the
+                message is a known issue of the form, not an error in the
+                filter or in the data: say what the form does and, for
+                Handlebars in an operator's place, offer the rewrite below
+                before anything else. No other search operator outside the
+                nine was opened — in the form, the preview or the run
+                mapper: that this builder does not list such an operator is
+                what is known of it, and what the form shows for it is not.
+                The Settings form of an import on the legacy bundle was not
+                opened.
+              - |-
+                ## Search a different field per record with one literal criterion per case
+
+                Write each case as a criterion of its own with a literal
+                field and operator, join them with `"OR"`, and put the
+                Handlebars in the values only, so that the criterion whose
+                case does not apply renders a fixed value no record holds —
+                never an empty one, which is searched as `isempty`:
+                `[["internalid","anyof","{{#compare kind '===' 'id'}}{{{managerId}}}{{else}}0{{/compare}}"],"OR",["email","is","{{#compare kind '===' 'id'}}__NO_MATCH__{{else}}{{{managerEmail}}}{{/compare}}"]]`.
+                Observed: in the mapping preview this form found the same
+                record for each case as one criterion with Handlebars in its
+                field name and operator did; the `suiteapp2.0` run mapper
+                rendered both forms with no error; and the Settings form of
+                a `suiteapp2.0` import drew this one in its builder. A
+                Handlebars field name beside a literal operator was drawn
+                there too (the Handlebars text listed as the field), so in
+                the filters opened the operator is what decided; keep the
+                field name literal all the same.
+              - |-
                 ## A block-helper `[*]` lookup expression on the FIRST sublist row drops the whole sublist
 
                 The NetSuite-side mapper derives a sublist's line path

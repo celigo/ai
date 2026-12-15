@@ -99,10 +99,19 @@ MockOutput:
 
     **Limitations**
 
-    - Maximum of 10 records
-    - Maximum size of 1 MB
-    - Must follow one of the canonical formats shown above: every item `{"record": {...}}`, or
-      on a grouped export every item `{"rows": [...]}`
+    - Maximum of 10 records: `page_of_records` holds at most 10 items, each one `record` or the
+      `rows` of one grouped record.
+    - Maximum size of 1 MB (1,048,576 bytes), counted on the stored value rather than on its
+      JSON text.
+    - Must follow one of the canonical formats shown above: every item `{"record": {...}}` or
+      every item `{"rows": [...]}`.
+
+    A full update of the export (`PUT /v1/exports/{_id}`) stores the `mockOutput` its body
+    carries when that value follows the canonical format. A body that omits `mockOutput`, or
+    sends it as `null`, `""` or `{}`, removes the saved mock. To a non-empty object that has no
+    `page_of_records` (a bare record, for instance) that update answers 200 and does not store
+    it: the saved mock stays as it was. `PATCH /v1/exports/{_id}` refuses a `replace` of
+    `/mockOutput` with 422.
 
     Mock output can be populated automatically from preview data (which is the parsed response,
     before `transform` / `filter`) or entered manually.
@@ -130,6 +139,10 @@ MockOutput:
       lookup's mockOutput — whatever `test.limit` the lookup carries — while a test run hands it
       every record, or the first `test.limit` of them on a `type: test` lookup. Put first the
       record a later step's preview should be built from.
+    - |-
+      What a `PUT /v1/exports/{_id}` that carries a mock refuses and with which code, what
+      removes the saved mock and what is answered 200 without being stored is in the guidance
+      of `page_of_records`: read `mockOutput.page_of_records` before sending one.
   properties:
     page_of_records:
       type: array
@@ -138,6 +151,47 @@ MockOutput:
 
         Each item in this array represents one record that would be processed
         by the flow during execution.
+
+        Against the mock's 1 MB limit, every character of a text value and of a field name
+        counts 2 bytes (4 for a character outside the Basic Multilingual Plane, such as an
+        emoji), a number counts 8, a boolean 4 and `null` nothing, and each position in an array
+        counts as a field name (`0`, `1`, and so on). A mock that is mostly ASCII text therefore
+        reaches the limit at about 524,000 characters, which is about half a megabyte of JSON.
+        Text in other characters reaches it at the same number of characters, or at about
+        262,000 for emoji, however many bytes its JSON takes.
+
+        A page holds items of one kind, and a `record` object holds at least one field. `rows` is
+        the form the records of a grouped export take and `record` the form of any other
+        export's; a full update of the export does not check the kind of item against the
+        export's `groupByFields` and stores either kind on either export.
+      x-celigo-ai-guidance:
+        - |-
+          A `PUT /v1/exports/{_id}` whose `page_of_records` holds more than 10 items is refused
+          with 422 `max_length_exceed`, and one whose mock counts more than 1,048,576 bytes with
+          422 `max_size_exceed`; the saved mock stays as it was. Measure the mock by the count
+          in the description, not by the length of its JSON: a mock of text reaches the limit at
+          about 524,000 characters, or at about 262,000 when the characters are emoji.
+        - |-
+          Send the records wrapped, as `{"page_of_records": [{"record": {...}}]}`. A
+          `PUT /v1/exports/{_id}` refuses a JSON array or a non-empty string as the
+          `mockOutput` value with 422 `invalid_field`, and an empty string removes the saved
+          mock, as `null` does. It answers 200 to a non-empty object that has no
+          `page_of_records` (a bare record, for instance) and does not store it: the saved mock
+          stays as it was, so read the export back to see what it holds.
+        - |-
+          A `PUT /v1/exports/{_id}` refuses with 422 `invalid_canonical_form` an empty
+          `page_of_records`, a page that mixes `record` items with `rows` items, an item with
+          neither key and a `record` that is an array, and with 422 `invalid_mock_output` a
+          `record` that is an empty object. It does not compare the kind of item with the
+          export's grouping: `rows` is the canonical item on an export with `groupByFields` and
+          `record` on any other, and either kind is stored on either export. Give each export
+          the kind its own records take.
+        - |-
+          `PUT /v1/exports/{_id}` replaces the whole export, so a body that omits `mockOutput`,
+          or sends it as `null`, `""` or `{}`, removes the saved mock: resend the stored value
+          on every update that is meant to keep it. A `replace` of `/mockOutput` through
+          `PATCH /v1/exports/{_id}` is refused with 422 ("/mockOutput is not a whitelisted
+          property").
       items:
         type: object
         properties:
@@ -158,9 +212,11 @@ MockOutput:
           rows:
             type: array
             description: |
-              The rows of one grouped record, present instead of `record` when the export
-              groups rows (`groupByFields`). Every item of a grouped export's mock carries
-              `rows`.
+              The rows of one grouped record, present instead of `record`. This is the form
+              the records of an export that groups rows (`groupByFields`) take, so every
+              item of a grouped export's mock carries `rows`; a full update of the export
+              accepts `rows` items on an export without `groupByFields` as well, and `record`
+              items on one with it.
             items:
               type: object
               additionalProperties: true
