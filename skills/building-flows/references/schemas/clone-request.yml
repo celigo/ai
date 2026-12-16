@@ -16,6 +16,25 @@ CloneRequest:
         Integration to attach the cloned flow to. The server rejects clones without it
         (`invalid_ref` "Integration not found for the given id").
       examples: ["69680d5c6377215a7165d21b"]
+    _flowGroupingId:
+      type: [string, "null"]
+      format: objectId
+      description: |-
+        Flow grouping of the target integration (`_integrationId`) that the clone is filed
+        under; `null` creates the clone in no grouping. When the key is omitted the clone
+        carries the source flow's own `_flowGroupingId`: it stays in that grouping when the
+        target integration's `flowGroupings` hold a grouping with that id (the source's own
+        integration, or an integration cloned from it), and for any other target integration
+        the clone fails with 422 `flowgrouping_not_belong` and nothing is created.
+      x-celigo-ai-guidance:
+        - >-
+               To clone a flow that has a `_flowGroupingId` into an integration whose
+               `flowGroupings` do not hold a grouping with that id, send `_flowGroupingId: null`
+               (the clone is created in no grouping) or the id of one of the target
+               integration's `flowGroupings` (the clone is created in it). There, the source's
+               grouping id and an omitted key both fail with 422 `flowgrouping_not_belong`, and
+               an empty string fails with 422 `invalid_template_ids` — send `null`, never `""`.
+      examples: ["60a2c4e6f321d800129a1a3c"]
     connectionMap:
       type: object
       description: |-
