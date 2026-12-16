@@ -1918,8 +1918,9 @@ NetsuiteDistributed:
               the order line's id, in standard and dynamic record mode: the id reached its line mapped to
               `line`, with or without `isKey`, and mapped to `orderline` marked `isKey`. On a saved item
               fulfillment `line` is the fulfillment's own line id — it read 0, 3 and 6 where `orderline`
-              read 2, 5 and 6 — so key the order line's id on `orderline` there. A fulfillment request was
-              not run.
+              read 2, 5 and 6 — so key the order line's id on `orderline` there. A fulfillment request being
+              created held the order line's id in both fields, in either mode (`suiteapp2.0`, nothing yet
+              requested).
             - |-
               A mapped row reaches only a line the transform filled in. An item fulfillment held one of a
               pending order's six item lines and only the unfulfilled line of a partially fulfilled order,
@@ -1928,10 +1929,11 @@ NetsuiteDistributed:
               `line` value alike. When an import saves most records and fails some this way, read the failing
               order's line before changing the key.
             - |-
-              A transform with no line to fill fails before any mapped line is read: an item fulfillment
-              from an order whose open lines were already picked and packed failed `VALID_LINE_ITEM_REQD`
-              (`You must have at least one valid line item for this transaction`), and its stored trace
-              held the transform call alone.
+              On an item fulfillment a transform with no line to fill fails before any mapped line is read:
+              one from an order whose open lines were already picked and packed failed
+              `VALID_LINE_ITEM_REQD` (`You must have at least one valid line item for this transaction`),
+              and its stored trace held the transform call alone. When a fulfillment request's transform
+              returned no line, the mapped row failed `SSS_INVALID_SUBLIST_OPERATION`.
             - |-
               Kit components on a fulfillment: the item is the only default key that reaches a component
               line, so a component two kit lines share fails with `MULTIPLE_LINES_WITH_SAME_KEYS`. Keying the
