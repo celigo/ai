@@ -1500,7 +1500,10 @@ Http:
           - **Dynamic** — ``method`` + ``relativeURI`` (+ ``body``,
             ``extract``).  Issues a live HTTP request per
             lookup.  Adds one HTTP request per record at runtime — factor
-            this into flow design for high-volume syncs.  The request
+            this into flow design for high-volume syncs.  A lookup that
+            a mapping row inside an array the mapping builds names (a
+            child of a ``buildArrayHelper`` entry) resolves once for each
+            element of that array instead, each with its own value.  The request
             carries the import's ``http.headers`` (``useImportHeaders``);
             an entry keeps no ``headers`` of its own.
           - **Cached** — ``_lookupCacheId`` + ``extract``.  Reads from a
@@ -1536,7 +1539,32 @@ Http:
               resolves the lookup. Use Handlebars with triple braces to
               inject values from the incoming record — e.g.
               ``/customers?email={{{email}}}`` or
-              ``/accounts/{{{accountId}}}``.
+              ``/accounts/{{{accountId}}}``. When the mapping row that
+              names the lookup sits inside an array the mapping builds (a
+              child of a ``buildArrayHelper`` entry), the template reads
+              the element that row reads: on a grouped record (lines from
+              ``$[*]``) the row's field under ``data.`` (``{{data.Qty}}``);
+              on an array of the record (lines from ``$.lines[*]``) the
+              element's field at the array's own path with no index
+              (``{{lines.Qty}}``, or ``{{order.lines.Qty}}`` for
+              ``$.order.lines[*]``), with or without ``data.`` in front
+              (``{{data.lines.Qty}}``).
+            x-celigo-ai-guidance:
+              - >-
+                The forms above are the ones seen to render in this path for a
+                row inside an array the mapping builds; a bare element field
+                does not behave here as it does in ``body``. On an array of the
+                record (lines from ``$.lines[*]``) a bare ``{{Qty}}`` in this
+                path failed the record with ``batch_lookup_evaluation_failed``,
+                an error that names the row's source value and not the template
+                — in ``body`` the same form rendered empty and the run reported
+                no error for the lookup. On a grouped record write ``data.``
+                in front of the row's field: that is the form that rendered.
+              - >-
+                Do not read the record through ``record.`` here: on a top-level
+                row ``{{record.po}}`` rendered on an object record, and
+                ``{{record.Qty}}`` failed the record on a grouped one with
+                ``batch_lookup_evaluation_failed``.
           body:
             type: string
             x-celigo-agent:
@@ -1545,9 +1573,23 @@ Http:
               Request body template for POST / PUT / PATCH lookup methods, typically
               a JSON string with Handlebars placeholders (``{"email":"{{email}}"}``);
               ignored for GET / DELETE. The record's fields sit at the top level:
-              ``{{email}}`` renders the record's value, while ``{{record.email}}``
-              renders empty.
+              ``{{email}}`` renders the record's value, while on an object record
+              ``{{record.email}}`` renders empty. When the mapping row that names
+              the lookup sits
+              inside an array the mapping builds (a child of a ``buildArrayHelper``
+              entry), the template reads the element that row reads: on a grouped
+              record (lines from ``$[*]``) the row's own fields (``{{ns_item}}``);
+              on an array of the record (lines from ``$.lines[*]``) the element's
+              fields at the array's own path with no index (``{{lines.ns_item}}``,
+              or ``{{order.lines.ns_item}}`` for ``$.order.lines[*]``) and the
+              record's other fields bare (``{{po}}``).
             x-celigo-ai-guidance:
+              - >-
+                On an array of the record, a bare element field (``{{ns_item}}``)
+                and an indexed one (``{{lines.0.ns_item}}``) rendered empty here,
+                so the lookup searched for nothing and the run reported no error
+                for it; under ``$.order.lines[*]`` so did ``{{lines.ns_item}}``.
+                Write the array's whole path from the record's root.
               - >-
                 Put the lookup's request template here, not in ``postBody``: a
                 ``postBody`` saves without an error but is not kept under
@@ -1617,10 +1659,20 @@ Http:
             format: objectId
             x-celigo-refModel: lookupcaches
             description: |
-              Optional reference to a LookupCache resource. When set, the
-              lookup reads from the cache instead of issuing a live HTTP
-              request — useful for stable reference data that should be
-              pre-loaded.
+              Optional reference to a LookupCache resource. When set, a
+              Mapper 2.0 row that names the lookup reads its value from
+              the cache instead of issuing a live HTTP request — useful
+              for stable reference data that should be pre-loaded. Lookup
+              caches are not supported in Mapper 1.0 (``mapping.fields``
+              / ``mapping.lists``).
+            x-celigo-ai-guidance:
+              - >-
+                On an HTTP import, a Mapper 1.0 row that named a cached lookup —
+                a field of the body and a list row — did not get the cache's
+                value: with ``allowFailures: false`` the record failed with
+                ``invalid_json``; with ``allowFailures: true`` (seen on a
+                field of the body) the field was sent empty and the run
+                reported no error for the lookup.
           map:
             type: [object, 'null']
             description: |

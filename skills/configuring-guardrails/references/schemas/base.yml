@@ -1489,6 +1489,45 @@ MappingField:
           replaces the extracted value. The looked-up record's
           ``resultField`` (or full record, depending on lookup shape)
           becomes the mapped value.
+        - |-
+          Lookup caches are not supported in Mapper 1.0. On an HTTP import a row
+          that named a cached lookup (``_lookupCacheId``) — a ``fields`` row and a
+          ``lists[].fields`` row — did not get the cache's value: with
+          ``allowFailures: false`` the record failed with ``invalid_json``; with
+          ``allowFailures: true`` (seen on a ``fields`` row) the field was sent
+          empty and the run reported no error for the lookup.
+        - |-
+          On an HTTP import, a request lookup (``method`` + ``relativeURI``) named
+          by a ``lists[].fields`` row was not given the line's value in any
+          template that was run. Each outcome below is the one seen for the
+          templates it lists.
+
+          Object record, list row ``lines[*].ns_item``:
+          the lookup ran for each line, and a body rendered the record's
+          top-level field for ``{{po}}`` and ``{{data.po}}`` and nothing for
+          ``{{Qty}}``, ``{{lines.Qty}}``, ``{{data.lines.Qty}}``,
+          ``{{record.lines.Qty}}`` and ``{{lines.[*].Qty}}``.
+          With ``{{data.lines.*.ns_item}}``, ``{{record.lines.*.ns_item}}`` or
+          ``{{{data.lines[*].ns_item}}}`` as the body's value, or
+          ``{{data.lines.*.Qty}}`` in ``relativeURI``, every line was sent without
+          the field and the run reported no error for the lookup.
+          ``{{lines[*].ns_item}}``, ``{{{lines[*].ns_item}}}`` and
+          ``{{lines.*.ns_item}}`` in a body, and ``{{{lines[*].Qty}}}`` and a bare
+          ``{{Qty}}`` in ``relativeURI``, failed the record with
+          ``handlebars_template_parse_error`` and no request was sent.
+
+          Grouped record, list row ``*.ns_item``:
+          with the row's field bare in a body (``{{{ns_item}}}``, ``{{Qty}}``)
+          only the first line got a looked-up value — the other lines were sent
+          without the field and the run reported no error for the lookup.
+          With ``{{data.*.ns_item}}`` in a body every line was sent without the
+          field, again with no error for the lookup.
+          ``{{*.ns_item}}`` and ``{{{*.ns_item}}}`` in a body, and ``{{{*.Qty}}}``
+          in ``relativeURI``, failed the record with
+          ``handlebars_template_parse_error`` and no request was sent.
+
+          A static (``map``) lookup named by such a row resolved for each line,
+          on both record shapes.
     default:
       type: [string, 'null']
       description: |-

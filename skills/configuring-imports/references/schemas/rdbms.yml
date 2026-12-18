@@ -70,7 +70,8 @@ Rdbms:
               Optional reference to a LookupCache resource. When set, the
               lookup reads from the cache instead of issuing a live SQL
               query — useful for stable reference data that should be
-              pre-loaded.
+              pre-loaded. Lookup caches are not supported in Mapper 1.0
+              (``mapping.fields`` / ``mapping.lists``).
           map:
             type: object
             description: |

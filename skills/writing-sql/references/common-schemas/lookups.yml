@@ -127,6 +127,8 @@ Lookups:
         type: string
         description: |
           Reference to a LookupCache resource that contains the reference data for the lookup.
+          Mapper 2.0 rows and Transformation 2.0 rules read a cached lookup; lookup caches are
+          not supported in Mapper 1.0 (`mapping.fields` / `mapping.lists`).
 
           **Purpose**
 
@@ -191,6 +193,16 @@ Lookups:
           Setting extract to "$.details.price" would return 99.99 as the lookup result.
 
           If no extract is provided, the entire cached object is returned as the lookup result.
+        x-celigo-ai-guidance:
+          - >-
+            Seen on Mapper 2.0 rows of HTTP imports and on a Transformation 2.0 rule of an
+            HTTP export: with no `extract` and a cache value that is a plain string, a
+            string that spells a number or a boolean (`"4"`, `"4.50"`, `"true"`) reached
+            the row as that number or boolean, also on a row typed `string`, while `"0061"`
+            and `"A4"` stayed strings — and in some runs the same value reached one row as
+            the string and another as the number. With a cache value that is an object and
+            `extract` naming its field (`id`), the value reached the row with the type it is
+            stored with: `"4"` and `"0061"` as strings, `4` as a number.
         examples: ["$.name", "$.details.price", "$.attributes.color", "$.category.name"]
       default:
         type: [string, 'null']
