@@ -490,7 +490,11 @@ Mappings:
           with "Unable to find lookup in mapping configs - <name>", and a key the lookup
           doesn't hold follows the lookup's `allowFailures`: false fails the record; true, or
           the field left out, lets the record succeed with the lookup's `default`, or without
-          the mapped field when there is none.
+          the mapped field when there is none. A row inside an array the mapping builds (a
+          child of a `buildArrayHelper` entry) names a lookup the same way: on an HTTP import
+          a static (`map`) lookup, a dynamic request lookup or a cached lookup
+          (`_lookupCacheId`) resolves once for each element of the array, so each element
+          gets the value looked up for its own key.
 
           ```json
           {
@@ -538,7 +542,7 @@ Mappings:
             When the key needs logic, `extract` may be an expression that
             computes it. On an HTTP import this `extract` with `lookupName`
             wrote the lookup's value for the computed key:
-            `{{#compare record.brand "===" "Madheke"}}Assouline{{else}}{{{record.brand}}}{{/compare}}`
+            `{{#compare record.brand "===" "<special key>"}}<a key the map holds>{{else}}{{{record.brand}}}{{/compare}}`
           - |-
             A value for the keys the lookup doesn't hold is the lookup's own
             `default` (with `allowFailures: true`), and a special case for one

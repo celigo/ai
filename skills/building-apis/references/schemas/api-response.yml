@@ -204,6 +204,7 @@ ApiResponse:
         type: object
         required:
           - dataType
+          - status
         properties:
           generate:
             type: string
@@ -273,9 +274,10 @@ ApiResponse:
                 silently dropped — no error, and the target field is then
                 simply absent from the API's responses.
           status:
-            # Response mappings are Mapper 2.0 entries validated by the same rules as an
-            # import's `mappings`: an entry without `status` is rejected with 422 "Mapping
-            # object must have status field present." (live-verified on POST /v1/apis).
+            # Required on this row schema, unlike the shared Mapper 2.0 schema (a Tool's output
+            # mapping saves a row without it). POST /v1/apis refuses a row without `status` with
+            # 422 status_field_absent on builder.responses.mappings (live-verified 2026-12-17);
+            # the validator applies the same check to the child rows of an Active object row.
             $ref: '../common-schemas/mappings.yml#/Mappings/items/properties/status'
     lookups:
       type: array
