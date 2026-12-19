@@ -93,7 +93,7 @@ A run logged at `basic` has an index too -- no window needs arming to read it: e
 
 ## 7. Low-level debug primitives
 
-`patch_flow` arms the flow's execution logging (step 6). No MCP tool arms or reads the per-resource debug windows on exports, imports, scripts, and connections. For raw HTTP at one step, read the `apiCall` stage of the execution log (step 6), or read the debug logs in the UI or with the CLI.
+`patch_flow` arms the flow's execution logging (step 6). `patch_connection` arms a connection's debug window (`/debugDate`); no MCP tool arms the windows on exports, imports, and scripts, or reads any of them. For raw HTTP at one step, read the `apiCall` stage of the execution log (step 6), or read the debug logs in the UI or with the CLI.
 
 ## 8. Fix and retry (or resolve)
 
@@ -103,7 +103,11 @@ A run logged at `basic` has an index too -- no window needs arming to read it: e
 patch_flow({ _id: "<flowId>", body: [{ op: "replace", path: "/disabled", value: false }] })
 ```
 
-Exports, imports, and scripts have no patch tool: read the resource with its `list_<type>` tool and `_id`, edit it, and send the complete document back with `upsert_<type>` -- PUT replaces it, so omitted fields are erased. No tool patches a connection, and its full update needs every secret re-entered in plaintext: never send the masked `******` back, never pass `force: true` to get one through, and never leave a secret out. So hand a concurrency change to the user in the Celigo UI or the CLI's `connections set` (configuring-connections, Credential Discipline). While a connection has `autoRecoverRateLimitErrors: true`, the setting to lower is `targetConcurrencyLevel`, not `concurrencyLevel`.
+Exports, imports, and scripts have no patch tool: read the resource with its `list_<type>` tool and `_id`, edit it, and send the complete document back with `upsert_<type>` -- PUT replaces it, so omitted fields are erased. A connection's concurrency is one `patch_connection` call. While a connection has `autoRecoverRateLimitErrors: true`, the setting to lower is `targetConcurrencyLevel`, not `concurrencyLevel`. Any other connection change (credentials, the base URI) is the user's, in the Celigo UI: `upsert_connection` refuses an `_id` (configuring-connections, Writes).
+
+```
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/http/targetConcurrencyLevel", value: 5 }] })
+```
 
 **Prove the fix on one record first.** Retry a single `retryDataKey`, read the retry job's counts (Error Lifecycle and Retries below), and only then retry the rest.
 
@@ -199,8 +203,8 @@ Clearing `mockOutput` is a full update -- `list_exports` with the `_id`, then `u
 - **Test runs** (step 5) and **a test run's per-stage results** -- the UI, or the CLI's `flows test-run` and `flows test-run-step-results`.
 - **Invoking or previewing an export on its own** -- the UI, or the CLI's `exports invoke`.
 - **Connection ping.** Read the connection's `offline` flag and the 401/403 responses in its steps' errors instead; ping with the CLI or the UI.
-- **Changing a connection**, its concurrency included -- the user makes the change in the UI, or use the CLI's `connections set` for a whitelisted field.
-- **Per-resource debug windows** (step 7) -- arming them and reading what they capture.
+- **Changing a connection off `patch_connection`'s whitelist** (credentials, the base URI, a header) -- the user makes the change in the UI.
+- **Per-resource debug windows** (step 7) -- arming them (a connection's arms with `patch_connection`) and reading what they capture.
 - **Resolved-error history**, with `resolvedBy` -- the UI, or the CLI's `flows resolved-errors`.
 - **Server-side error pattern analysis** (step 3) -- group client-side.
 - **Reading the delta checkpoint** (`lastExportDateTime`) -- override the window with `run_flow` instead.

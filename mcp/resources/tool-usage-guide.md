@@ -46,7 +46,8 @@ Before creating new resources, always check what already exists:
 | Find existing resources | `list_flows`, `list_connections`, `list_exports`, `list_imports` | Check what exists before building |
 | Find pre-built integrations | `list_marketplace` | Always check templates before building from scratch; `install_template` to install, with a `connectionMap` from the preview |
 | Find / inspect connectors | `get_schema` (`target='connector'` or `connector_openapi`) | HTTP catalog entry by id/name, or native app metadata via connection `_id` |
-| Set up credentials | `upsert_connection` | Omit `_id` to create; provide `_id` to update (full-document PUT) |
+| Set up credentials | `upsert_connection` | Create only (omit `_id`); an update with `_id` is refused |
+| Change a connection | `patch_connection` | Rename, debug window, concurrency, rate-limit settings; credentials and every other field change in the Celigo UI |
 | Build data source step | `upsert_export` | Requires a connection first |
 | Build data destination step | `upsert_import` | Requires a connection first |
 | Build a pipeline | `upsert_flow` | Requires exports and imports first; create with `disabled: true` |
@@ -112,7 +113,7 @@ Before creating exports, imports, or connections, retrieve field schemas:
 ## Important Rules
 
 - **`adaptorType` is case-sensitive.** Use `HTTPExport`, not `httpExport`. Use `NetSuiteDistributedImport`, not `netsuitedistributedimport`.
-- **PUT erases omitted fields.** `upsert_*` with `_id` is a full-document replace. Always fetch first (`list_*` with `_id`), modify, then upsert the complete object. A fetch returns stored secrets as `******`: on a resource that holds secrets, re-enter each one in plaintext and never send the mask back.
+- **PUT erases omitted fields.** `upsert_*` with `_id` is a full-document replace. Always fetch first (`list_*` with `_id`), modify, then upsert the complete object. A fetch returns stored secrets as `******`: on a resource that holds secrets, re-enter each one in plaintext and never send the mask back. Connections are the exception: `upsert_connection` refuses an `_id`, so change one with `patch_connection` or in the Celigo UI.
 - **Create flows with `disabled: true`.** An enabled flow with a schedule runs immediately. Enable only after verification.
 - **Schedule is 6-field cron with seconds.** Format: `"? */5 * * * *"`. The first field is always `?`.
 - **Each environment is separate.** Production, a sandbox and any other environment each hold their own resources and are reached with their own credential; never set the deprecated `sandbox` field to move or classify a resource.
