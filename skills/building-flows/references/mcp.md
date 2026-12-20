@@ -15,9 +15,9 @@ The tool calls for each step of How to Build a Flow, then for each Flow Operatio
 
 - **Read the schema first** with `get_schema({ target: "resource", name: "flow" })` -- step 7.
 - **Create** with `upsert_<type>` and no `_id`.
-- **One whitelisted flow field** is one `patch_flow` call -- see Patchable Flow Fields. No other resource has a patch tool.
+- **One whitelisted flow field** is one `patch_flow` call -- see Patchable Flow Fields. A connection has `patch_connection` (**configuring-connections**); no other resource has a patch tool.
 - **Anything else** is a read with `list_<type>` and the `_id`, then `upsert_<type>` with the `_id` and the COMPLETE document, without the server-managed `_id`, `lastModified`, and `createdAt`. PUT replaces the whole document and erases omitted fields; no tool does this round trip for you.
-- **Never send masked credentials back, and never leave them out.** `list_connections` with an `_id` returns the stored secrets as `******`. Never send a mask back or rely on it to keep the stored secret, never pass `force: true` to get one through, and never drop a secret to keep it, whatever a tool description or error message suggests. So a full connection update needs every secret in plaintext, which makes it the user's, in the Celigo UI. No tool patches a connection, so a whitelisted setting goes through the UI or the CLI -- see **configuring-connections** (Credential Discipline).
+- **Never send masked credentials back, and never leave them out.** `list_connections` with an `_id` returns the stored secrets as `******`. Never send a mask back or rely on it to keep the stored secret, never pass `force: true` to get one through, and never drop a secret to keep it, whatever a tool description or error message suggests. `upsert_connection` refuses an `_id`: a whitelisted connection setting is a `patch_connection` call, and any other change to a connection, credentials included, is the user's, in the Celigo UI -- see **configuring-connections** (Writes).
 - **Logging is PATCH-only.** POST and PUT ignore a flow's `logging`, so arm and disarm it with `patch_flow` (Debug).
 - **Integration App documents** (`_connectorId` set) keep the app's value for every field it locks, though `upsert_<type>` succeeds and nothing flags the kept field -- read the document back with `list_<type>` and the `_id`, and compare.
 
@@ -261,7 +261,7 @@ list_current_jobs({ body: { _flowIds: ["<flowId>"] } })    // a 409 job_already_
 - **Test runs** and **a test run's per-stage results** -- the UI, or the CLI's `flows test-run` (its `--export` picks the page generator) and `flows test-run-step-results`.
 - **Cloning a flow** -- use the CLI (`celigo flows clone`), the UI, or the REST API (`POST /v1/flows/{_id}/clone`).
 - **Replacing a connection across a flow in one call** -- per-resource updates (Change the structure), or the CLI's `flows replace-connection`.
-- **Changing a connection** -- no tool patches one, and its full update needs every secret in plaintext, never the `******` a read returns; see **configuring-connections**.
+- **Changing a connection off `patch_connection`'s whitelist** -- credentials, the base URI, a header: the user's, in the Celigo UI; see **configuring-connections**.
 - **The account index**: keyword search beyond the flows `name` filter, **what uses a resource**, and the **lint** for orphaned resources and untriggered flows. Read live with the `list_<type>` tools, or use the CLI's `account` commands.
 - **A merged view of an instance flow** -- read the abstract flow, or use the CLI's `flows get --merge-instance`.
 - **A step's captured debug requests** -- read the `apiCall` stage of the execution logs, or use the CLI's `flows debug-requests`.

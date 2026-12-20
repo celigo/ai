@@ -2,7 +2,7 @@
 
 The tool calls for each step of How to Build a Settings Form, then How to Check a Form, for agents connected to the Celigo Platform MCP server. Step numbers and headings match [SKILL.md](../SKILL.md).
 
-**The deployed server writes forms only by full replacement.** `upsert_integration`, `upsert_flow`, `upsert_export`, `upsert_import`, `upsert_connection`, and `upsert_iclient` with an `_id` replace the whole document, `settingsForm` and `settings` included, and `patch_flow` can't reach either field. The server can't preview a dropdown's export, run an init function, or render a template -- see Not Available over MCP.
+**The deployed server writes forms only by full replacement.** `upsert_integration`, `upsert_flow`, `upsert_export`, `upsert_import`, and `upsert_iclient` with an `_id` replace the whole document, `settingsForm` and `settings` included, and `patch_flow` can't reach either field. A connection's form is changed only in the Celigo UI: `upsert_connection` refuses an `_id`, and `patch_connection` can't reach either field. The server can't preview a dropdown's export, run an init function, or render a template -- see Not Available over MCP.
 
 ## Ids and Reads
 
@@ -14,8 +14,9 @@ The tool calls for each step of How to Build a Settings Form, then How to Check 
 
 - `upsert_<type>` without an `_id` creates the resource; with an `_id` it replaces the whole document. Read the resource first, change `settingsForm` and `settings` in it, and send the complete document back. A body without `settingsForm` or `settings` erases them, and a `settingsForm` without `init` removes the init script.
 - `patch_flow` changes only the paths the platform's flow patch allows (`/name`, `/description`, `/disabled`, `/logging/debugUntil`, `/logging/mode`, `/runPageGeneratorsInParallel`, `/aiDescription`, `/schedule`, `/timezone`): a patch of `/settings` or `/settingsForm` is refused with 422. Use `upsert_flow`.
-- No other resource has a patch tool, so every form change on an integration, a flow group, an export, an import, a connection, or an iClient is a full upsert.
-- **Connections and iClients** carry masked secrets: `upsert_connection` or `upsert_iclient` with an `_id` takes the complete document with every secret in plaintext, never a `******` sent back and never a secret left out, which makes it the user's change. Never pass `force: true` to get a mask through, and check the body yourself before either call. See [configuring-connections > Writes](../../configuring-connections/references/mcp.md#writes) before updating either.
+- Every form change on an integration, a flow group, an export, an import, or an iClient is a full upsert.
+- **Connections** take no form change over MCP: `upsert_connection` with an `_id` is refused before anything is sent, and `settingsForm` and `settings` aren't on `patch_connection`'s whitelist. The user makes the change in the Celigo UI.
+- **iClients** carry masked secrets: `upsert_iclient` with an `_id` takes the complete document with every secret in plaintext, never a `******` sent back and never a secret left out, which makes it the user's change. Never pass `force: true` to get a mask through, and check the body yourself before the call. See [configuring-connections > Writes](../../configuring-connections/references/mcp.md#writes) before updating one.
 
 ## 1. Decide the scope
 
@@ -55,7 +56,6 @@ Then set `settingsForm.init` to `{ _scriptId: "<scriptId>", function: "initForm"
 upsert_flow({ _id: "<flowId>", body: <the complete flow, with settingsForm and settings> })
 upsert_integration({ _id: "<integrationId>", body: <the complete integration; a group's form and values in its flowGroupings[] entry> })
 upsert_export({ _id: "<exportId>", body: <the complete export> })            // likewise upsert_import
-upsert_connection({ _id: "<connectionId>", body: <the complete connection, every secret in plaintext, no ****** left> })
 upsert_iclient({ _id: "<iClientId>", body: <the complete iClient, every secret in plaintext, no ****** left> })
 ```
 

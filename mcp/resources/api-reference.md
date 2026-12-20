@@ -57,9 +57,9 @@ Resolved-error history is not exposed.
 
 ### Connections — `/v1/connections`
 
-- `list_connections`, `upsert_connection`, `delete_resource` (`resourceType: "connections"`)
+- `list_connections`, `upsert_connection` (create only), `patch_connection`, `delete_resource` (`resourceType: "connections"`)
 
-Connection ping, test, and debug-log capture are not exposed; test a connection in the Celigo UI.
+Connection ping, test, and reading a connection's debug logs are not exposed (`patch_connection` arms the debug window); test a connection in the Celigo UI.
 
 ### Exports / Imports — `/v1/exports`, `/v1/imports`
 
@@ -120,7 +120,7 @@ There are no separate `get_*`, `create_*`, or `update_*` tools for resources.
 Each tool belongs to release phase 1 or 2, and the server's `ENABLED_PHASES` setting picks which phases a deployment lists; the default is `1,2`.
 
 - **Phase 1** — every read, plus the operational actions: `run_flow`, `cancel_flow_run`, `triage_flow_errors`, `update_flow_error_retry_data`, and `upsert_lookup_cache_data`.
-- **Phase 2** — configuration writes: the resource `upsert_*` tools, `patch_flow`, `delete_resource`, `delete_lookup_cache_data`, `install_template`, `manage_user`, the storage writes, `update_edi_fa_status`, and `submit_feedback`.
+- **Phase 2** — configuration writes: the resource `upsert_*` tools, `patch_flow`, `patch_connection`, `delete_resource`, `delete_lookup_cache_data`, `install_template`, `manage_user`, the storage writes, `update_edi_fa_status`, and `submit_feedback`.
 
 ## Where to Find More
 

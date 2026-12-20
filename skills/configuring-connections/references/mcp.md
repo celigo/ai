@@ -10,18 +10,18 @@ The tool calls for each section of the configuring-connections skill, for agents
 
 ## Writes
 
-**No tool patches a connection.** A whitelisted field -- `name`, `aiDescription`, the debug window, the concurrency settings, borrowing, auto-recover, the HTTP rate-limit rules, the AS2 or VAN routing script, and `endUserProvidedFields` (SKILL.md, Connection Operations) -- goes through the UI or the CLI's `connections set`; never fall back to a full update for one. `upsert_connection` with an `_id` is a full PUT: it needs every secret re-entered in plaintext, never a `******` sent back and never a secret left out (a static-token connection without its token is refused with 422). Every full update needs the real credentials, so it's the user's to make in the UI, re-entering the credential (and authorizing again where the form asks for it) as part of the save (SKILL.md, Credential Discipline).
-
-**Masked credentials.** `list_connections` returns stored credentials as `******`. Never send a mask back or rely on it to keep the stored secret, and never pass `force: true` to get one through. The tool's description and error message may suggest leaving the masked fields out; don't do that either. **Rotating a secret** is the user's job in the Celigo UI: a credential pasted into chat is compromised (see Credential Discipline), so you never write one you were given.
-
-**A full update** (a base URI, an endpoint, a header) needs every stored secret in plaintext, so describe the change and have the user make it in the Celigo UI. The call itself is a read with `list_connections` and the `_id`, then `upsert_connection` with the `_id` and the complete document, every `******` replaced by its real value. PUT replaces the whole document and erases omitted fields -- a partial `http` object wipes the auth configuration. Leave out the server-managed and read-only fields a GET returns (`_id`, `lastModified`, `createdAt`, `offline`, `sandbox`, `queues`, `connectionRole`).
+**`patch_connection` changes a whitelisted field.** `name`, `aiDescription`, the debug window, the concurrency settings, borrowing, auto-recover, the HTTP rate-limit rules, the AS2 or VAN routing script, and `endUserProvidedFields` (SKILL.md, Connection Operations) each take a JSON Patch operation (`replace` or `add` sets a value, `remove` unsets it; `null` is refused). It never reads, needs, or changes the stored credentials. A path off the whitelist is refused with 422 naming it.
 
 ```
-list_connections({ _id: "<connectionId>" })
-upsert_connection({ _id: "<connectionId>", body: <the complete edited document, every secret in plaintext, no ****** left> })
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/name", value: "Shopify - US store" }] })
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/debugDate", value: "<ISO time, at most 1 hour ahead>" }] })
 ```
 
-**iClients follow the same rule.** `upsert_iclient` with an `_id` takes the complete document with every secret in plaintext: never send a `******` back or rely on it to keep the stored secret, and check the body yourself before the call. Never drop a secret to keep it, whatever the tool's description says: an `oauth2` block without `clientSecret` is refused with 422 `missing_required_field`, and an Azure service principal keeps an omitted `clientSecret` or `certificate`. A Google service account iClient needs its full JSON key on every update, so that change is the user's, in the UI (SKILL.md, iClient Operations).
+**Every other change is the user's, in the Celigo UI.** `upsert_connection` only creates: with an `_id` it is refused before anything is sent. Credentials and every field off the whitelist -- a base URI, an endpoint, a header, the auth configuration -- change in the UI, where the user re-enters the credential (and authorizes again where the form asks for it) as part of the save (SKILL.md, Credential Discipline). Describe the change and hand it over.
+
+**Masked credentials.** `list_connections` returns stored credentials as `******`. A mask is not a credential: never copy one into a create. **Rotating a secret** is the user's job in the Celigo UI: a credential pasted into chat is compromised (see Credential Discipline), so you never write one you were given.
+
+**iClients still take a full update.** `upsert_iclient` with an `_id` takes the complete document with every secret in plaintext: never send a `******` back or rely on it to keep the stored secret, and check the body yourself before the call. Never drop a secret to keep it, whatever the tool's description says: an `oauth2` block without `clientSecret` is refused with 422 `missing_required_field`, and an Azure service principal keeps an omitted `clientSecret` or `certificate`. A Google service account iClient needs its full JSON key on every update, so that change is the user's, in the UI (SKILL.md, iClient Operations).
 
 **Schema first.** Before a create or update, `get_schema({ target: "resource", name: "connection/<type>" })` returns that adaptor's JSON schema. `<type>` is the connection `type` (`http`, `netsuite`, `salesforce`, `rdbms`, `jdbc`, `mongodb`, `dynamodb`, `ftp`, `s3`, `filesystem`, `as2`, `van`, `mcp`, `wrapper`, `rest`) or a shared block (`oauth`, `jwt`, `ssl`, `pgp`); `name: "connection"` alone lists them in `availableSubSchemas`. iClients have one schema: `get_schema({ target: "resource", name: "iclient" })`.
 
@@ -72,7 +72,7 @@ On native adaptors (NetSuite, Salesforce, RDBMS, ...), `get_schema({ target: "co
 list_connections({})
 list_connections({ _id: "<connectionId>" })
 upsert_connection({ body: { ... } })                                       // create
-upsert_connection({ _id: "<connectionId>", body: { ... } })                // the complete document, only on a connection nothing uses yet -- see Writes
+patch_connection({ _id: "<connectionId>", body: [ ... ] })                 // a whitelisted field; anything else is the UI -- see Writes
 delete_resource({ resourceType: "connections", _id: "<connectionId>" })    // refused (422) while exports, imports, or borrowers still use it
 ```
 
@@ -91,7 +91,11 @@ list_connections({ _id: "<connectionId>" })    // queues[].size -- always presen
 list_connections({ fetchQueueSize: true })     // every connection's queues in one call
 ```
 
-Changing the level -- `<type>.concurrencyLevel`, or `<type>.targetConcurrencyLevel` while `autoRecoverRateLimitErrors` is true -- is a targeted change no MCP tool makes: the user makes it in the UI, or use the CLI (Writes).
+Changing the level is one `patch_connection` operation: `/<type>/targetConcurrencyLevel` while `autoRecoverRateLimitErrors` is true, otherwise `/<type>/concurrencyLevel`, a whole number within the account's licensed range.
+
+```
+patch_connection({ _id: "<connectionId>", body: [{ op: "replace", path: "/http/targetConcurrencyLevel", value: 10 }] })
+```
 
 ### Auto-recover rate-limit errors
 
@@ -99,15 +103,15 @@ Changing the level -- `<type>.concurrencyLevel`, or `<type>.targetConcurrencyLev
 list_audit_log_entries({ resourceType: "connection", _resourceId: "<connectionId>" })    // where the concurrency adjustments appear
 ```
 
-Re-enabling auto-recover, or turning it off and setting the level in one PATCH, has no MCP tool either -- the UI or the CLI. The records it recovers land in the Resolved errors, which no MCP tool reads.
+Re-enabling auto-recover is `patch_connection` on `/autoRecoverRateLimitErrors`; to turn it off and set the level, send both operations in one patch. The records it recovers land in the Resolved errors, which no MCP tool reads.
 
 ### Borrowing concurrency
 
-Setting or clearing `_borrowConcurrencyFromConnectionId`, and setting the parent's ceiling to the system's limit (`<type>.targetConcurrencyLevel` while its `autoRecoverRateLimitErrors` is true, otherwise `<type>.concurrencyLevel`), are targeted changes with no MCP tool -- the UI or the CLI.
+Setting or clearing `_borrowConcurrencyFromConnectionId`, and setting the parent's ceiling to the system's limit (`<type>.targetConcurrencyLevel` while its `autoRecoverRateLimitErrors` is true, otherwise `<type>.concurrencyLevel`), are `patch_connection` operations; `remove` on `/_borrowConcurrencyFromConnectionId` stops borrowing.
 
 ### Wire-level debug logging
 
-No MCP tool arms a connection's debug window or reads what it captured -- the UI or the CLI.
+`patch_connection` arms a connection's debug window (`/debugDate`, an ISO time at most an hour ahead -- see Writes). No MCP tool reads what it captured -- the UI or the CLI.
 
 ## iClients
 
@@ -127,12 +131,12 @@ delete_resource({ resourceType: "iclients", _id: "<iClientId>" })     // refused
 
 ## Not Available over MCP
 
-- **Any change to an existing connection.** A targeted change (rename, concurrency, borrowing, auto-recover, the debug window, `endUserProvidedFields`) is the UI or the CLI's `connections set`; anything else is the UI. The one exception is a connection nothing uses yet (Writes).
+- **Any change to an existing connection off `patch_connection`'s whitelist** -- credentials, the base URI, a header, the auth configuration, `_iClientId`: the UI (Writes).
 - **Connection ping.** Read the connection's `offline` flag instead; ping with the CLI or the UI.
 - **A live check of the NetSuite SuiteApp and bundle** (`netsuite.suiteAppInstalled` is only a snapshot from the last authentication) -- the CLI's `connections suiteapp-status`, or the UI.
 - **A Celigo APIs connection's stored `accessScope`** -- the CLI (`celigo platform get v1/accessScope/connections/<id>`) or the UI.
 - **OAuth authorization.** The user authorizes in the Celigo UI, or with the CLI.
-- **A connection's debug logs** -- arming the window and reading what it captured; the UI or the CLI.
+- **Reading a connection's debug logs** -- the UI or the CLI (`patch_connection` arms the window).
 - **A connection's dependents as a read-only report** -- match `_connectionId` across exports and imports instead.
 - **The account index and lint** (keyword search, offline connections in use, orphaned connections) -- list and filter client-side.
 - **Registering a connection on an integration**, or deregistering it -- the UI, or the CLI's `integrations register-connections` and `integrations deregister-connections`.
