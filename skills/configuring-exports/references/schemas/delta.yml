@@ -24,6 +24,26 @@ Delta:
     that exported records in the run is left at that value, so an end date in the past moves the
     next run's lower bound back. An export's first completed run in its flow, sent
     `export.endDate`, leaves its checkpoint at that value also when it exported nothing.
+
+    The error `missing_delta_startDate` ("Start date is missing for the delta export", source
+    `internal`) was seen in two places (live, 2026-12-18), in neither of them decided by
+    `startDate`. In a flow test run that replays the export's saved `mockOutput`, every record
+    of a delta export with Transformation 2.0 rules carried it at the `transformTwoDotZero`
+    stage and the steps after the export did not run: on NetSuite saved-search exports
+    (SuiteApp 2.0, SuiteApp 1.0, SuiteBundle and web services), on a Salesforce SOQL export and
+    on a database export on Snowflake, with `startDate` saved, with none, and with
+    `export.startDate` and `export.endDate` in the test run's body. This is a known issue of
+    the platform. The same test run passed on an HTTP export and on a NetSuite REST export,
+    and on each failing kind it passed once the export had no `transform` or carried
+    Transformation 1.0 rules. With a `startDate` and no saved `mockOutput` the test run read
+    the application and passed (NetSuite, Salesforce); it saved what it read as `mockOutput`,
+    so the next test run failed. `POST /v1/exports/preview` (NetSuite, Salesforce, HTTP) and a
+    run of the enabled flow (NetSuite) were not affected. File-based, JDBC, MongoDB and
+    DynamoDB exports, and databases other than Snowflake, were not observed. The other place
+    is `POST /v1/processors/transformTwoDotZero` called directly: it answered 422 with this
+    code for a delta export in `options.export` (NetSuite, HTTP, Salesforce, Snowflake)
+    whenever the call carried no `options.postData`, with or without `startDate`, and 200 when
+    `options.postData` carried `lastExportDateTime` and `currentExportDateTime`.
   x-celigo-ai-guidance:
     - |-
       Omit this object for export types other than "delta". An HTTP export with type
@@ -35,9 +55,18 @@ Delta:
         first run (and as the floor for ``{{lastExportDateTime}}`` thereafter).
         Without it, a new flow's first run renders ``{{lastExportDateTime}}`` as
         the run's own time, so the first run exports nothing (verified on HTTP
-        and RDBMS delta exports). Adapter-specific validators (e.g. NetSuite's
-        ``transformTwoDotZero``) reject delta configs that omit ``startDate``
-        with ``missing_delta_startDate``, so set it on every delta export.
+        and RDBMS delta exports). Set it on every delta export for that reason.
+    - |-
+      Never set, change or re-enter ``startDate`` to clear the error
+      ``missing_delta_startDate``: it was returned with ``startDate`` saved and with none.
+      On every record of a flow test run that replays saved ``mockOutput`` on a delta
+      export with Transformation 2.0 rules it is a known issue of the platform (the
+      description lists the kinds of export it was seen on).
+    - |-
+      ``POST /v1/processors/transformTwoDotZero`` answered 422 ``missing_delta_startDate``
+      for a ``type: delta`` export in ``options.export`` when the call carried no
+      ``options.postData``, with or without ``startDate``. Send ``lastExportDateTime`` and
+      ``currentExportDateTime`` in ``options.postData``.
     - |-
       ## DEFAULT CUTOFF BEHAVIOR (NO USER-SUPPLIED CUTOFF)
       When the user prompt does not specify an explicit cutoff timestamp,
@@ -323,9 +352,9 @@ Delta:
           Initial cutoff timestamp for the first export run, in ISO-8601 UTC format (e.g.
           ``"2026-05-14T00:00:00.000Z"``).
           Set it on every delta export: without it the first run's window is empty (verified
-          on HTTP and RDBMS delta exports), and adapter-specific validators reject delta
-          configs without it (e.g.
-          NetSuite returns ``missing_delta_startDate`` from the ``transformTwoDotZero`` processor).
+          on HTTP and RDBMS delta exports). The error ``missing_delta_startDate`` does not
+          report this field as missing (it was returned with ``startDate`` saved): see the
+          guidance of ``delta`` before changing ``startDate`` for it.
         - |-
           ## DEFAULT
           When the user prompt does not specify an explicit cutoff, default

@@ -4,38 +4,29 @@ MockOutput:
   description: |
     Sample data that simulates the output from an export for testing and configuration purposes.
 
-    Mock output allows you to configure and test flows without executing the actual export or
-    waiting for real-time data to arrive. This is particularly useful for:
-    - Initial flow configuration and testing
-    - Mapping development without requiring live data
-    - Generating metadata for downstream flow steps
-    - Creating realistic test scenarios
-    - Documenting expected data structures
+    Mock output lets you configure and test a flow and its downstream steps, develop and test
+    mappings with representative data, generate metadata for downstream steps, simulate realistic
+    and varied data scenarios and document expected data structures, without executing the actual
+    export or waiting for real-time data to arrive.
 
     **Structure**
 
-    The mock output must follow the integrator.io canonical format, which consists of a
-    `page_of_records` array of items. On an export that does not group rows, each item has a
-    `record` property that contains the actual data fields:
+    The mock output must follow the integrator.io canonical format: a `page_of_records` array of
+    items. On an export that does not group rows, each item has a `record` property holding the
+    data fields:
 
     ```json
     {
       "page_of_records": [
-        {
-          "record": {
-            "field1": "value1",
-            "field2": "value2",
-            ...
-          }
-        },
+        { "record": { "field1": "value1", "field2": "value2", ... } },
         ...
       ]
     }
     ```
 
-    An export that groups rows (`groupByFields`) produces records that are arrays of rows, and
-    each item then carries `rows` instead of `record`, holding the rows of one grouped record. A
-    flow test run saves a grouped export's records in this form:
+    An export that groups rows (`groupByFields`) produces records that are arrays of rows; each
+    item then carries `rows` instead of `record`, holding the rows of one grouped record. A flow
+    test run saves a grouped export's records in this form:
 
     ```json
     {
@@ -48,101 +39,100 @@ MockOutput:
 
     **Usage**
 
-    integrator.io substitutes this mock output for the export's live response, instead of
-    calling the source, in a test run of the flow, API or Tool that holds the export, and in a
-    page-processor preview (`previewPageProcessor`) for the flow's source export and for a
-    lookup upstream of the previewed step. That preview carries only the first record of a
-    source export's mock, and of an upstream lookup's mock only the first record reaches the
-    lookup's results mapping, whatever `test.limit` the lookup carries. A target lookup in the
-    preview runs its live query, invoking the
-    export (`POST /v1/exports/{_id}/invoke`) reads the source, and real runs ignore the mock.
-    This allows you to:
-    - Test mappings with representative data
-    - Configure downstream flow steps without waiting for real data
-    - Simulate various data scenarios
+    integrator.io substitutes this mock output for the export's live response, instead of calling
+    the source, in a test run of the flow, API or Tool that holds the export, and in a
+    page-processor preview (`previewPageProcessor`) for the flow's source export and for a lookup
+    upstream of the previewed step. That preview carries only the first record of a source
+    export's mock, and of an upstream lookup's mock only the first record reaches the lookup's
+    results mapping, whatever `test.limit` the lookup carries; a test run takes the whole page,
+    or the first `test.limit` records of a `type: test` lookup. A target lookup in the preview
+    runs its live query. A target lookup's preview, `POST /v1/exports/{_id}/invoke` and every
+    real run call the source and never read it.
+
+    `POST /v1/exports/preview` reads the `mockOutput` in its request body, not the saved one. A
+    body mock of `{}` was refused with 422 `invalid_canonical_form` on an HTTP export not in file
+    mode, and on an HTTP export in file mode (`http.type: file`) and an FTP export that both have
+    `file.type: csv`, `file.output: records` and no `sampleData` (live, four runs, three on the
+    file-mode HTTP export, 2026-12-08 and 2026-12-09), and with no `sampleData` on an FTP export
+    with csv and `file.output` set to `metadata` or omitted or with `file.type: json` (live, two
+    runs, 2026-12-08); and with 400 `invalid_request` on an AS2 export, a webhook listener and a
+    Data loader export with no `sampleData` (live, four runs, 2026-12-08 and 2026-12-09). On the
+    HTTP export not in file mode, and on the file-mode HTTP and FTP exports with csv,
+    `file.output: records` and no `sampleData`, `[]` or `false` was refused with 422
+    `invalid_field`, while a mock of one or two `record` items in `page_of_records` (as an export
+    read back with GET can carry) answered from the mock in a lone `parse` stage holding its first
+    record, without calling the source (live, 2026-12-09). On the HTTP export not in file mode,
+    that answer held only the first record of a
+    three-record mock too (with `test.limit: 4`, with no `test` object and with `type: test`), and
+    the `transform`, output `filter` and `preSavePage` hook the body also carried were not run on
+    it (live, 2026-12-09); on the FTP export of the three, only the first of a two-record mock,
+    with no `test` object and with `test.limit: 20` (live, 2026-12-08); on the file-mode HTTP
+    export, whether they run on it is not documented, nor, with `file.output` set to `metadata` or
+    omitted, how the preview handles a body mock. With no `sampleData`, `{"page_of_records": []}`
+    was answered from the mock, with empty `data` and an empty `parse` stage, on an FTP export
+    with csv (`file.output` set to `records`, `metadata` or omitted) or json, an HTTP export not
+    in file mode, an AS2 export, a webhook listener and a Data loader export (live, two runs,
+    2026-12-08), and on an HTTP export in file mode with csv and `file.output: records` (live, one
+    run, 2026-12-08). `POST /v1/exports` refused a `mockOutput` of `{}` or
+    `{"page_of_records": []}` with 422 `invalid_canonical_form` for an FTP export with csv, an
+    HTTP export not in file mode and an HTTP export in file mode with csv (live, two runs,
+    2026-12-08).
+
+    Remove `mockOutput` from the body to preview live records. On an HTTP export not in file mode,
+    a `mockOutput` of `null` or `""` counts as none: the preview read the source, with the
+    `request`, `raw` and `parse` stages of a live read (live, 2026-12-09). Whether a non-empty
+    `sampleData` must go too, and how it is parsed, is in `sampleData` and in the preview's
+    request body.
 
     In a test run and a page-processor preview, the records stand in for the RAW parsed
     response: the export's own `transform` and output `filter` still run on top of them, so
     downstream steps — and a lookup's results mapping — see the transformed, filtered records,
-    not the shape stored here.
+    not the shape stored here. Mock output can be populated automatically from preview data
+    (the parsed response, before `transform` / `filter`) or entered manually.
 
     In a flow test run of an HTTP export with a saved mock (live probe, 2026-10-21), the export
-    still listed `request` and `response` stages: `request` held the request the export composes,
-    and `response` held the mock under the source's URL, as did the test run's request log, which
-    recorded it as a 200. Read those stages as the substituted mock, not as a live call.
-
-    `POST /v1/exports/preview` reads the `mockOutput` in its request body, not the saved one. For
-    an export the preview supports (an HTTP export, for example), a body that carries a
-    `mockOutput` other than `null` or `""` (as an export read back with GET can) is answered
-    from the mock, in a lone `parse` stage, without calling the source; remove `mockOutput` from
-    the body to preview live records. On an HTTP export not in file mode, that answer held only
-    the first record of a three-record mock — with `test.limit: 4`,
-    with no `test` object, and with `type: test` — and the `transform`, the output `filter` and
-    the `preSavePage` hook the body also carried were not run on it (live, 2026-12-09). On an
-    HTTP export in file mode (`http.type: file`) with `file.type: csv`, `file.output: records`
-    and no `sampleData`, that answer held only the first record too (live, 2026-12-09), and
-    whether the `transform`, the output `filter` and the `preSavePage` hook run on it is not
-    documented; with `file.output` set to `metadata` or omitted, how the preview handles a body
-    mock is not documented. On an FTP export with `file.type: csv`, `file.output: records` and
-    no `sampleData`, that answer held only the first record of a two-record mock — with no
-    `test` object and with `test.limit: 20` (live, 2026-12-08). On an HTTP export not in file
-    mode, a `mockOutput` of `null` or `""` counts as none: the preview read the source, with the
-    `request`, `raw` and `parse` stages of a live read (live, 2026-12-09). On an
-    FTP export or an HTTP export in file mode with `file.output: records`, and on an FTP export with
-    `file.type: csv` and `file.output` set to `metadata` or omitted, remove a non-empty
-    `sampleData` too before a preview meant to read the source: text there keeps the source
-    from being read (with `records` or the output omitted, it is parsed and returned as the
-    records). In any other case of an FTP or file-mode HTTP export, such as a blob export,
-    whether a `sampleData` keeps the source from being read is not documented. A body mock with
-    an empty or missing `page_of_records` still skips the source and returns 200 with empty
-    `data` and an empty `parse` stage.
+    still listed `request` and `response` stages: `request` held the request it composes, and
+    `response`, like the test run's request log (which recorded it as a 200), held the mock under
+    the source's URL. Read those stages as the substituted mock, not as a live call.
 
     **Limitations**
 
-    - Maximum of 10 records: `page_of_records` holds at most 10 items, each one `record` or the
+    - Maximum of 10 records: at most 10 items in `page_of_records`, each one `record` or the
       `rows` of one grouped record.
     - Maximum size of 1 MB (1,048,576 bytes), counted on the stored value rather than on its
       JSON text.
     - Must follow one of the canonical formats shown above: every item `{"record": {...}}` or
       every item `{"rows": [...]}`.
 
-    A full update of the export (`PUT /v1/exports/{_id}`) stores the `mockOutput` its body
-    carries when that value follows the canonical format. A body that omits `mockOutput`, or
-    sends it as `null`, `""` or `{}`, removes the saved mock. To a non-empty object that has no
-    `page_of_records` (a bare record, for instance) that update answers 200 and does not store
-    it: the saved mock stays as it was. `PATCH /v1/exports/{_id}` refuses a `replace` of
-    `/mockOutput` with 422.
-
-    Mock output can be populated automatically from preview data (which is the parsed response,
-    before `transform` / `filter`) or entered manually.
+    A full update (`PUT /v1/exports/{_id}`) stores a canonical `mockOutput` from its body. A body
+    that omits it, or sends `null`, `""` or `{}`, removes the saved mock; a non-empty object with
+    no `page_of_records` (a bare record, for instance) is answered 200 and not stored, leaving
+    the saved mock as it was. `PATCH /v1/exports/{_id}` refuses a `replace` of `/mockOutput`
+    with 422.
   x-celigo-ai-guidance:
     - |-
-      Store the RAW parsed response records here, never transformed ones — in a test run and a
-      page-processor preview the platform runs the export's `transform` and `filter` on the mock
-      exactly as on live data, and a pre-transformed mock would be transformed twice.
-      `POST /v1/exports/preview` did not run them on the body mock of an HTTP export not in file
-      mode (see Usage).
-      When you read `mockOutput` to learn what a lookup returns, apply the transform first; a
-      results mapping authored against the stored shape walks paths that do not exist at
-      runtime.
-    - |-
-      A saved mockOutput is read in a test run (flow, API or Tool) and in a page-processor
-      preview, there for the flow's source export and for a lookup upstream of the previewed
-      step. A target lookup's preview, `POST /v1/exports/{_id}/invoke` and every real run call
-      the source and never read it.
-    - |-
-      A page-processor preview follows only the first record of a source export's mockOutput,
-      while a test run takes the whole page. On an export with an output `filter`, put a record
-      the filter keeps first, so a preview of a later step has a record to follow.
-    - |-
-      A page-processor preview hands a lookup's results mapping only the first record of the
-      lookup's mockOutput — whatever `test.limit` the lookup carries — while a test run hands it
-      every record, or the first `test.limit` of them on a `type: test` lookup. Put first the
-      record a later step's preview should be built from.
+      On a `type: delta` export with Transformation 2.0 rules, a flow test run that replays a
+      saved mockOutput returned every record with `missing_delta_startDate` at the
+      `transformTwoDotZero` stage, and the steps after the export did not run (live,
+      2026-12-18: NetSuite saved-search exports, a Salesforce SOQL export and a database
+      export on Snowflake, with or without `delta.startDate`; an HTTP export and a NetSuite
+      REST export passed). It is a known issue of the platform, so change neither the mock's
+      records nor `startDate` to clear it. See the description of `delta`.
     - |-
       What a `PUT /v1/exports/{_id}` that carries a mock refuses and with which code, what
       removes the saved mock and what is answered 200 without being stored is in the guidance
       of `page_of_records`: read `mockOutput.page_of_records` before sending one.
+    - |-
+      Store the RAW parsed response records here, never transformed ones — in a test run and a
+      page-processor preview the platform runs the export's `transform` and `filter` on the mock
+      exactly as on live data, and a pre-transformed mock would be transformed twice. When you
+      read `mockOutput` to learn what a lookup returns, apply the transform first; a results
+      mapping authored against the stored shape walks paths that do not exist at runtime.
+    - |-
+      A page-processor preview follows only the first record of a source export's mockOutput.
+      Put first the record a later step's preview should be built from. On an export with an
+      output `filter`, put a record the filter keeps first, so a preview of a later step has a
+      record to follow.
   properties:
     page_of_records:
       type: array

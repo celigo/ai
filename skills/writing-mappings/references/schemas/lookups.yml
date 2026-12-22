@@ -52,8 +52,8 @@ Lookups:
 
     1. **Field Mappings**: A mapping row names the lookup in its `lookupName`
 
-    2. **Handlebars Templates**: Use within a template the step itself renders, such as
-       an HTTP import's request body, with the syntax:
+    2. **Handlebars Templates**: Use within an import template that the adaptor's
+       schema names, such as `http.body` on an HTTP import, with the syntax:
        ```
        {{lookup 'lookupName' record.fieldName}}
        ```
@@ -92,8 +92,9 @@ Lookups:
           Unique identifier for the lookup table within this configuration.
 
           This name must be unique within the scope where the lookup is defined. A mapping row
-          references the lookup with `lookupName`; a template the step itself renders references it
-          with the syntax {{lookup 'name' value}}.
+          references the lookup with `lookupName`; an import template that the adaptor's schema
+          names, such as `http.body` on an HTTP import, references it with the syntax
+          {{lookup 'name' value}}.
 
           Choose descriptive names that indicate the transformation purpose, such as:
           - "countryCodeToName" for country code to full name conversion

@@ -546,7 +546,9 @@ Http:
     once:
       type: object
       description: |-
-        Callback configuration for once exports, used to mark records as exported in the source system after successful processing.
+        Callback configuration for once exports: the request Celigo sends to the source system to mark each record as
+        exported. The request was sent for each record while the export step ran, before the flow's next
+        step started, and a record that step then rejected stayed marked and was held in that step's errors (live-verified 2026-12-19).
         Called only while the export's `type` is `once`: an export with no `type` keeps a saved `once` and never calls it, so every
         run reads every record again (live-verified 2026-10-22).
       properties:
@@ -556,7 +558,7 @@ Http:
             - handlebars
           x-celigo-handlebars-context: pre-mapped
           description: |-
-            Relative path (starting with `/`) called on the source system to mark each record as exported after successful processing. Supports handlebars variables and renders against the pre-mapped record — mappings do not apply to the callback URI.
+            Relative path (starting with `/`) called on the source system to mark each record as exported. Supports handlebars variables and renders against the pre-mapped record — mappings do not apply to the callback URI.
           x-celigo-ai-guidance:
             - |-
               - Must be a relative path starting with "/"
@@ -1796,7 +1798,7 @@ Http:
         successPath:
           type: string
           description: |-
-            Path to a response field that signals whether the call succeeded, for APIs that return HTTP 200 even on failure. With `successValues`, the value at this path must match one of them; without `successValues`, the path only has to resolve — a response in which it is absent fails with `response_failure` ("Unable to extract paths from response body using path: <path>, Response: …").
+            Path to a response field that signals whether the call succeeded, for APIs that return HTTP 200 even on failure. With `successValues`, the value at this path must match one of them; without `successValues`, the path must hold a truthy value — a response in which it is absent fails with `response_failure` ("Unable to extract paths from response body using path: <path>, Response: …"). A path that holds an array of exactly one element is checked as that element; an empty array fails, and an array of two or more elements fails for its length unless `allowArrayforSuccessPath` is true — the flag lifts only that length failure, and `successValues`, when set, must still match an element.
           x-celigo-ai-guidance:
             - |-
               Use this when the API returns HTTP 200 for all requests but signals success or
@@ -1805,19 +1807,48 @@ Http:
               Example: If the API returns `{"status": "ok", "data": [...]}`,
               set `successPath` to `status` and `successValues` to `["ok"]`.
             - |-
+              Without `successValues`, an empty string, `0`, `false` or `null` at the path fails
+              the response with `response_failure` (`response failed using path: "<path>". Value
+              found: "<value>". Response body: {…}`); a non-empty string (`"false"` and `"0"`
+              included), `7`, `true` and an object — an empty one included — pass.
+              Live-verified 2026-12-19 with unsaved HTTP exports run against an echo endpoint
+              (`POST /v1/connections/{_id}/export`); every failure named in this entry and the
+              next was an HTTP 422 whose message begins `[response_failure]`.
+            - |-
+              An array at the path fails when it is empty (`Unable to extract paths from
+              response body using path: <path>, Response: …`) or holds two or more elements
+              (`Multiple matches found when extracting paths from response body using path:
+              <path>, Response: …`). An array of exactly one element is checked as that element,
+              against `successValues` when they are set: `[0]` and `[""]` fail with the `Value
+              found` text, `["x"]` and an array of one object pass; with `successValues:
+              ["OK"]`, `["OK"]` passes and `["NO"]` fails. With `allowArrayforSuccessPath: true`
+              an array of two or more elements no longer fails for its length (two objects
+              pass; with `successValues: ["OK"]`, `["OK", "NO"]` passes and `["NO", "NO"]`
+              fails), and an empty array still fails. Live-verified 2026-12-19 in the same runs.
+            - |-
+              Set `successPath` to the array of records (the `resourcePath` value) only when a
+              response whose array holds anything but exactly one record must fail. To fail only
+              a response that lacks the array, set it to the object that wraps the array (`Body`
+              for `Body.Shipments`): the object passes whatever the array holds. Live-verified
+              2026-12-19 with unsaved lookup steps (`POST /v1/pageProcessors/preview`) against
+              an echo endpoint: `Body.Shipments` failed with the array empty and with two
+              records, and passed with one; `Body` passed with `Shipments` empty, with one
+              record and with two, and failed with `Body` absent.
+            - |-
               On a LOOKUP step this is also the way to make "no match" fail the record. A lookup
               whose `resourcePath` resolves to nothing returns zero records and the platform counts
               that as success: the record continues to the next step with nothing merged, and the
               flow's `pageProcessors[].proceedOnFailure` for that step has no bearing on it. Set
               `successPath` (no `successValues`) to a path that exists only when a match was found,
-              e.g. `results[0].id`: an empty result then fails the record with `response_failure`
+              e.g. `results[0].id` — a field of the first record, which passes when several
+              records match as well: an empty result then fails the record with `response_failure`
               (`Unable to extract paths from response body using path: results[0].id, Response:
               {…}`), and `proceedOnFailure: true` on that step lets the failed record continue.
               Live-verified 2026-09-24 in real flow runs (listener -> HTTP lookup -> import, one
               record each): empty result with no `successPath` -> lookup 1 success, import 1
               success, with or without `proceedOnFailure`; `successPath` on an absent path ->
-              lookup 1 error with that message, import 0 (1 with `proceedOnFailure: true`);
-              `successPath` on a present path -> success. The error text is generic; for a custom
+              lookup 1 error with that message, import 0 (1 with `proceedOnFailure: true`).
+              The error text is generic; for a custom
               message a `preSavePage` hook on the lookup that returns one `newErrorsAndRetryData`
               entry (`{errors: [{code: 404, message: "Product not found"}]}`) when `options.data`
               and `options.errors` are both empty failed the record with "Product not found" in
@@ -1930,8 +1961,8 @@ Http:
             - utf8
             - base64
       # No successPath->successValues / failPath->failValues pairing: the paths are
-      # meaningful alone (existence/error-extraction semantics) and the value lists are
-      # optional refinements.
+      # meaningful alone (a truthy-value check and error extraction — each field's
+      # guidance says what passes) and the value lists are optional refinements.
     _httpConnectorVersionId:
       type: string
       format: objectId

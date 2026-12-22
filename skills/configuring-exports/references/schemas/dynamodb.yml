@@ -245,8 +245,8 @@ DynamoDB:
         connectable configurations.
       description: |-
         Partition key attribute that uniquely identifies items when the export's type is "once".
-        Celigo uses it to mark items as processed after a successful export, preventing the same
-        items from being exported again on subsequent runs.
+        Celigo uses it to mark the items a run exports, so that later runs do not export the
+        same items again.
       x-celigo-ai-guidance:
         - Specifies the partition key attribute for identifying items in once exports.
         - |-
@@ -255,7 +255,7 @@ DynamoDB:
           - REQUIRED when export.type="once"
           - Must specify the primary key that uniquely identifies each item in the table
           - Celigo uses this to track which items have been processed
-          - After successful export, Celigo updates a tracking field in the database
+          - Celigo updates a tracking field on the items a run exports
 
           This is needed for once exports to prevent duplicate processing of the same items
           in subsequent runs by marking them as processed.

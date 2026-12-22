@@ -23,9 +23,8 @@ Salesforce:
       description: |
         Lookup definitions used to resolve Salesforce record references or
         static value mappings. Each lookup has a unique ``name`` that mapping
-        fields reference via ``lookupName`` and that Handlebars expressions
-        reference via ``{{lookup "name" value}}``. A mapping row's
-        ``extract`` is not a place for that call: written there as the
+        fields reference via ``lookupName``. A ``lookup`` helper call in a
+        mapping row's ``extract`` does not reach it: written there as the
         row's value, it fails every record that reaches it with ``no error
         message found.``; tested there by ``#if``, it raises nothing and
         is true for every record (see ``MappingField.extract``).
@@ -50,9 +49,7 @@ Salesforce:
             type: string
             description: |
               Unique identifier for this lookup entry. Mapping fields reference
-              it via ``lookupName``, and Handlebars expressions reference it
-              via ``{{lookup "name" value}}`` (not from a mapping row's
-              ``extract``). Must be unique within this
+              it via ``lookupName``. Must be unique within this
               resource's ``lookups`` array. Conventionally a short slug or a
               generated hash — the value is only meaningful as a reference
               token.
@@ -118,7 +115,10 @@ Salesforce:
             description: |
               Value returned when the SOQL query matches no records. When
               omitted and ``allowFailures`` is false, an unmatched lookup
-              fails the record.
+              fails the record. A save refuses a non-empty ``default`` beside
+              an explicit ``allowFailures: false`` (422 ``not_supported``,
+              "Lookups with default set can not have allowFailures explicitly
+              set to false.").
           allowFailures:
             type: boolean
             description: |
@@ -675,7 +675,7 @@ Salesforce:
             - |-
               With the field alone (`{{{date CloseDate}}}`) the record's date is never written. `date` answers `cannot_evaluate_handlebars` on `update` — "Failed to generate message from template: SALESFORCE_INCORRECT_DATE_FORMAT." for a string value, "expecting a format string for date converstion" for a null, missing or non-string value — and writes an empty string as the day of the run. `datetime` with the field alone answers `cannot convert "the model." with format "<value>" to datetime` for a string value and writes an empty string as midnight of the day of the run.
             - |-
-              A word that is not one of the typed helpers above (`bool`, `text`, `url`) fails the record on `update` with `cannot_evaluate_handlebars`: Unable to process lookup search key for field "Id": Missing helper: "bool" — the message names the word. On `addupdate`, and on `insert` with `ignoreExisting`, a clause the adaptor cannot evaluate — such a word, or `date` with the field alone on a value — raises no error: the lookup is skipped and the record is created as new, a known issue.
+              A word that is not one of the typed helpers above (`bool`, `text`, `url`) fails the record on `update`, and on `delete` without `ignoreMissing`, with `cannot_evaluate_handlebars`: Unable to process lookup search key for field "Id": Missing helper: "bool" — the message names the word. On `addupdate`, and on `insert` with `ignoreExisting`, a clause the adaptor cannot evaluate — such a word, or `date` with the field alone on a value — raises no error: the lookup is skipped and the record is created as new. On `addupdate` that is by design, not a defect. On `delete` with `ignoreMissing`, such a word raises no error either, and the lookup gives the record no Id.
             - |-
               Field references read the incoming record directly: `{{{string CustomerName}}}`, `{{{string customer.name}}}`, `{{{string [Customer Name]}}}`. `record.<field>` and `data.<field>` are not defined in the clause and are written as `null`. On a one-to-many import the clause is evaluated once per child record, with the child's fields at the root and its parent's under `_PARENT`.
             - |-

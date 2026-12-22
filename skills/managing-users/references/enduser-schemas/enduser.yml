@@ -178,6 +178,13 @@ EndUser:
       readOnly: true
       examples: ["2026-08-02T17:02:59.370Z"]
       description: When the end user last signed in. Null when they have never signed in.
+    awaitingConfirmation:
+      type: boolean
+      readOnly: true
+      description: |-
+        When true, a link emailed for this record is still unused: the person
+        already signs in to Celigo and has to confirm access to this account
+        from that email. Returned by the end users list.
     hasWorkspaceShare:
       type: boolean
       readOnly: true

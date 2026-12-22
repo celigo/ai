@@ -596,6 +596,40 @@ NetsuiteDistributed:
                     and no error named the row. `dataType: boolean` on the row made `True` and `TRUE`
                     replace the lines on `suiteapp2.0` only; `dataType: string` made `True` replace them
                     on none of the three.
+                  - |-
+                    The record metadata lists a custom field of a transaction's billing or shipping
+                    address under the address's prefix — `bill<field id>`, `ship<field id>`, as in
+                    `billcustrecord1399` — beside the standard `billaddr1` / `shipcity` ids (read
+                    2026-12-19 for a sales order, an invoice and a cash sale). A body row to one of
+                    those ids saved the record with the standard address fields written and the
+                    custom field left out, with no error (observed 2026-12-19, each saved record
+                    read back). Adds: a sales order, an invoice and a cash sale on `restletVersion`
+                    `suiteapp2.0`, `suiteapp1.0` and `suitebundle`; an estimate, a credit memo and a
+                    purchase order with no `location` row on `suiteapp2.0`. Updates: an existing
+                    sales order on all three versions — on `suiteapp2.0` and `suitebundle` the
+                    standard address fields it sent other values for were changed — and on
+                    `suiteapp2.0` an `addupdate` that found the sales order and one that found an
+                    invoice. The field was free-form text, and a List/Record field (`internalId:
+                    true`) in all but the sales order adds on `suiteapp1.0` and `suitebundle`. It
+                    was the same with and without `celigo_use_address_subrecord` on the sales order
+                    add, and on `suiteapp2.0` with `celigo_recordmode_dynamic` on a sales order add
+                    and update, an invoice add and a cash sale add. That is how the import works
+                    today, not a defect: a body row to a custom address field is not supported on
+                    transaction record types. No row that the record metadata read or the
+                    account's record type list (`subRecordConfig`) gives one of these record types
+                    was seen to write such a field, so a request to map one is not met by adding
+                    the `bill<field id>` / `ship<field id>` row:
+                    the row was seen to save the record and write nothing, and no check of the
+                    mapping shows it — on the sales order add, where they were watched, the mapping
+                    preview and `imports.runMapping` rendered the row with its value either way.
+                    Say that instead of writing the row, unless the request says the user asked
+                    for that row by its id. Not observed: a mandatory address custom field; a cash
+                    refund, item fulfillment, opportunity, return authorization, transfer order or
+                    vendor bill. What address subrecord rows, which the record type list gives none
+                    of these record types, did with the same fields: `subRecordMapping`. A
+                    customer's address book rows (`lists[].fields`) and a Location's address rows
+                    (`subRecordMapping`) were seen to write their own custom fields, and are not a
+                    way to write a transaction's.
               hardCodedValue:
                 type: [string, 'null']
                 description: |
@@ -820,9 +854,12 @@ NetsuiteDistributed:
                     * `landedcost` — landed-cost allocations.
                     * `itempricing` — quantity-based price tiers on
                       contracts.
-                    * `mainaddress` / `shippingaddress` /
-                      `returnaddress` — address subrecords on
-                      transactions.
+                    * `mainaddress` / `returnaddress` — the address
+                      subrecords of a Location and of a Subsidiary;
+                      `shippingaddress` — of a Subsidiary. The
+                      account's record type list (`subRecordConfig`,
+                      read 2026-12-19) gave these to those record
+                      types and none to a transaction.
                     * `countdetail` — per-line detail on physical-
                       inventory counts.
                   - |-
@@ -833,8 +870,12 @@ NetsuiteDistributed:
                     but NOT a strict rule:
                     `celigo_inventorydetail` covers BOTH `inventorydetail` and
                     `componentinventorydetail` depending on the parent record,
-                    and address triggers use the `celigo_address_<qualifier>` ↔ `<qualifier>address` flip (e.g.
-                    `celigo_address_main` ↔ `mainaddress`).
+                    and the address triggers in the account's record type list (`subRecordConfig`,
+                    read 2026-12-19) are
+                    `celigo_address_main` ↔ `mainaddress`, `celigo_address_return` ↔ `returnaddress`
+                    and `celigo_address_shipping` ↔ `shippingaddress`. The same pattern does not
+                    give a billing row: `celigo_address_billing` ↔ `billingaddress` is in the list
+                    for no record type and was refused on a sales order (below).
                     Match trigger names on existing resources rather than synthesizing new ones.
                   - |-
                     For Inventory Detail on an `invoice`, the mapping preview did not show
@@ -845,6 +886,56 @@ NetsuiteDistributed:
                     field.`, code `field_1_is_not_a_subrecord_field` — while the preview rendered
                     the subrecord. The same row on the invoice's `item` list was opened: see
                     `lists[].fields[].subRecordMapping`.
+                  - |-
+                    An address subrecord row on a transaction is outside the account's record type
+                    list (`subRecordConfig`, read 2026-12-19), which gives a sales order Inventory
+                    Detail on the item lines and gives no transaction an address row: such a row
+                    matches no trigger listed for the record type, and what the mapping editor
+                    shows or saves for an import carrying one was not observed. It is not the
+                    default for an address field of a transaction: write one only when the request
+                    says the user asked for that row itself. Sent through the API (observed
+                    2026-12-19, each saved record read back): a body row `celigo_address_shipping`
+                    with `recordType: shippingaddress`, `jsonPath: $` and nested rows under the
+                    address's own field ids (`addr1`, `city`, `custrecord1399` — no `ship` prefix)
+                    wrote what it held into the record's shipping address. Holding the whole
+                    address: a sales order add on `restletVersion` `suiteapp2.0`, `suiteapp1.0` and
+                    `suitebundle` (the standard fields and a free-form text custom field; on
+                    `suiteapp2.0` a List/Record custom field, `internalId: true`, too), and an
+                    invoice and a cash sale add on `suiteapp1.0` and `suitebundle` (both custom
+                    fields). Holding only the custom fields beside flat rows of the standard fields
+                    (`shipaddr1`, `shipcity`), which stayed, on `suiteapp2.0`: a sales order add
+                    with `celigo_recordmode_dynamic` and `celigo_use_address_subrecord` (the text
+                    field); an invoice and a cash sale add, with and without those two rows; an
+                    estimate and a credit memo add; a purchase order add with no `location` row.
+                    Holding only the custom fields on an update, the standard fields kept: an
+                    existing sales order on all three versions, on `suiteapp2.0` also beside flat
+                    rows of the standard fields with those two rows; an existing invoice on
+                    `suiteapp2.0`. A purchase order add that also maps `location` (`suiteapp2.0`)
+                    saved a shipping address holding none of the shipping values sent, through the
+                    flat rows or through this row; an invoice, a cash sale and a credit memo add
+                    that map `location` held theirs.
+                    A body row `celigo_address_billing` with `recordType: billingaddress` was
+                    refused — on a sales order, an invoice and a cash sale add on all three
+                    versions, and on a sales order update on `suiteapp2.0`, the order left as it
+                    was: `Failed to create, update/transform record because The record type
+                    [BILLINGADDRESS] is invalid.`, code `invalid_rcrd_type`, on `suiteapp2.0`; code
+                    `javaexception` with `com.netledger.common.exceptions.NLUserError: The record
+                    type [BILLINGADDRESS] is invalid.` on the other two. On the sales order add the
+                    mapping preview and `imports.runMapping` rendered both rows. Not observed: a
+                    mandatory address custom field; a cash refund, item fulfillment, opportunity,
+                    return authorization, transfer order or vendor bill.
+                  - |-
+                    A Location's main and return address are rows the account's record type list
+                    (`subRecordConfig`, read 2026-12-19) gives it: body rows `celigo_address_main`
+                    (`recordType: mainaddress`) and `celigo_address_return` (`recordType:
+                    returnaddress`) with `jsonPath: $` and nested rows under the address's own
+                    field ids (`addr1`, `city`, `custrecord1399`). Observed 2026-12-19, each saved
+                    Location read back: an add with both rows wrote the standard fields, a
+                    free-form text custom field and a List/Record custom field (`internalId:
+                    true`) into both addresses on `restletVersion` `suiteapp2.0`, `suiteapp1.0` and
+                    `suitebundle`; an update with both rows wrote them on all three; and an update
+                    whose rows held only the custom fields (`suiteapp2.0`) wrote those and kept the
+                    standard fields. Not observed: a Subsidiary; a mandatory address custom field.
                 properties:
                   recordType:
                     type: string
@@ -1046,6 +1137,22 @@ NetsuiteDistributed:
                     skips it the field stays empty even if an earlier row produced a
                     value, and when it applies it overwrites the earlier row's value
                     (`ignore_if_set` reads the target record, not an earlier row).
+                  - |-
+                    `ignore_if_set` is a condition on the record being updated (in the
+                    mapping editor: "Destination record being updated does NOT already have
+                    a value for this field"). With `operation: add` and
+                    `restletVersion: suiteapp2.0`, a flow run of a `customer` import failed
+                    the record with `Cannot set properties of undefined (setting
+                    '_hasStarNotation')` once for each of its three rows under it, and sent
+                    nothing to NetSuite. On a `salesorder` import `imports.runMapping`
+                    returned that message with the row's `generate` and `extract` for a
+                    plain-path row, a row with a `lookupName` and a hard-coded row alike,
+                    with and without an `internalIdLookup`, while the mapping preview
+                    rendered the row on `suiteapp2.0`, `suiteapp1.0` and `suitebundle`. The
+                    same row with no `conditional` mapped. With `operation: addupdate` or
+                    `update` and an `internalIdLookup`, `imports.runMapping` mapped the row;
+                    a flow run of those two, and a run on `suiteapp1.0` or `suitebundle`,
+                    were not made.
                 properties:
                   lookupName:
                     type: string
@@ -1067,7 +1174,7 @@ NetsuiteDistributed:
                       extract_not_empty: Apply this mapping only when the extracted source value is non-empty.
                       lookup_not_empty: Apply this mapping only when the lookup named by `lookupName` returns a value.
                       lookup_empty: Apply this mapping only when the lookup named by `lookupName` returns no value.
-                      ignore_if_set: Skip this mapping if the target field already has a value.
+                      ignore_if_set: Apply this mapping only when the record being updated has no value in the target field.
                     description: Condition that controls when this field mapping is applied.
           description: |
             Body-level field mappings. Each entry maps a source field to a NetSuite body field.
@@ -1839,13 +1946,47 @@ NetsuiteDistributed:
                             extract_not_empty: Apply this mapping only when the extracted source value is non-empty; on an `invoice` `item` list's `celigo_inventorydetail` row (`suiteapp2.0`) it did not keep the Inventory Detail off the line.
                             lookup_not_empty: Apply this mapping only when the lookup named by `lookupName` returns a value.
                             lookup_empty: Apply this mapping only when the lookup named by `lookupName` returns no value.
-                            ignore_if_set: Skip this mapping if the target field already has a value.
+                            ignore_if_set: Apply this mapping only when the record being updated has no value in the target field; on an `item` list row of a `salesorder` import whose operation is `add` (`suiteapp2.0`) `imports.runMapping` returned `Cannot set properties of undefined (setting '_hasStarNotation')` for each line.
                 description: Field mappings for each column in the sublist.
+                x-celigo-ai-guidance:
+                  - |-
+                    A customer's address book is written by list rows: a list with `generate: addressbook`
+                    whose field rows carry the address's own field ids (`addr1`, `city`, `label`,
+                    `defaultbilling`, `custrecord1399`). A customer's record metadata (read 2026-12-19)
+                    lists them as `addressbook[*].<field id>`, and as `_billing_addressbook[*].<field id>`
+                    and `_shipping_addressbook[*].<field id>`, stored under lists of those two ids.
+                    Observed 2026-12-19, each saved record read back: a customer add with two `addressbook`
+                    lines held the standard fields, a free-form text custom field of the address and a
+                    List/Record one (`internalId: true`) in both lines on `restletVersion` `suiteapp2.0`,
+                    `suiteapp1.0` and `suitebundle`; with the `_billing_addressbook` and
+                    `_shipping_addressbook` lists it held a default billing and a default shipping line,
+                    each with its custom fields, on all three; a vendor add and a lead add with two
+                    `addressbook` lines held the custom fields on `suiteapp2.0`. What
+                    `mapping.fields[].generate` says of a transaction's `bill<field id>` /
+                    `ship<field id>` body rows was not seen of these rows, and these rows are not a way
+                    to write a transaction's own address custom field: whether a transaction that takes
+                    its address from an address book line carries that line's custom fields was not
+                    observed. Not observed either: a contact, prospect, partner or employee; a vendor's
+                    or a lead's record metadata; a mandatory address custom field.
+                  - |-
+                    On a customer update (observed 2026-12-19), an `addressbook` list with an `id` row — the
+                    record metadata's `addressbook[*].id`, no `isKey` — that held the id of one of the
+                    customer's lines changed that line in place, the custom fields written and the standard fields it sent
+                    changed, on `suiteapp2.0`, `suiteapp1.0` and `suitebundle` (which line a mapped line
+                    updates: `lists`). With no `id` row and no `isKey` row the update added the mapped
+                    lines, with their custom fields, and left the existing line without them — on all
+                    three versions, and on `suiteapp2.0` on an `addupdate` that found the customer; what an
+                    added line does to the default billing and shipping marks: `conditional`. In one update
+                    on `suiteapp2.0` of a customer whose one address was the default for both,
+                    `_billing_addressbook` rows wrote the custom fields into that line in place and
+                    `_shipping_addressbook` rows added a line that became the default shipping address. Not
+                    observed: an update of a vendor or a lead.
           description: |
-            Sublist (line-item) mappings. Each entry maps source data to a NetSuite sublist.
+            Sublist (line-item) mappings; each entry targets one.
 
             Each mapped line updates the one existing line whose key fields hold the same values: its
-            `isKey` fields; with none, the `line` value the mapped line carries; with neither, the
+            `isKey` fields; with none, the `line` value the mapped line carries (an `addressbook`
+            line's `id`); with neither, the
             sublist's default key. A mapped line none of these placed is matched by its `linenum`, a
             position. The existing lines are the stored record's on an update, and on a transform
             (`Created From`: the body field `celigo_nlobjTransformId` holds the source transaction's
@@ -1868,7 +2009,7 @@ NetsuiteDistributed:
             `SSS_INVALID_SUBLIST_OPERATION`: its lines are its order's. A fulfillment request refused an
             added line with the same error. On a sales order update keyed on `line`, a mapped line whose
             id no existing line held was not added either: on `restletVersion` `suiteapp2.0`,
-            `suiteapp1.0` and `suitebundle` alike the record failed with `Failed to save record because
+            `suiteapp1.0` and `suitebundle` the record failed with `Failed to save record because
             The record has been deleted since you retrieved it.`
 
             On an item fulfillment being created from an order, each line's `line` held the order line's
@@ -1958,9 +2099,8 @@ NetsuiteDistributed:
             type: string
             description: |-
               Unique identifier for this lookup. Mapping fields reference it
-              via `lookupName` and Handlebars expressions reference it via
-              `{{lookup "name" value}}`. Must be unique within this
-              resource's `lookups` array.
+              via `lookupName`. Must be unique within this resource's
+              `lookups` array.
             x-celigo-ai-guidance:
               - |-
                 Mapping rows also reference lookups by this exact name in
@@ -2324,15 +2464,25 @@ NetsuiteDistributed:
               and read back as written, in both `lookups` and
               `netsuite_da.lookups`; a save with no `default` key stores
               none. When `allowFailures` is false an unmatched lookup halts
-              the record whatever is stored here. A mapping row with
-              `discardIfEmpty` true is skipped before the lookup runs when
-              the value it hands the lookup is empty — its extract, or the
-              rendered `expression` value — so this value is never written
-              for it.
+              the record whatever is stored here. A save refuses a non-empty
+              `default` beside an explicit `allowFailures: false` (422
+              `not_supported`, "Lookups with default set can not have
+              allowFailures explicitly set to false."), so a lookup that
+              should fall back to a default takes `allowFailures: true` in
+              the same save; `""` or `null` may stay beside `false`. A
+              mapping row with `discardIfEmpty` true is skipped before the
+              lookup runs when the value it hands the lookup is empty — its
+              extract, or the rendered `expression` value — so this value is
+              never written for it.
+            x-celigo-ai-guidance:
+              - |-
+                To give a lookup that has `allowFailures: false` a fallback,
+                change both fields in one save: a non-empty `default` beside
+                an explicit `false` is refused with 422 "Lookups with default
+                set can not have allowFailures explicitly set to false."
       description: |-
         Lookup definitions that resolve reference values from NetSuite.
-        Referenced by name from field mappings via `lookupName` and from
-        Handlebars expressions via `{{lookup "name" value}}`.
+        Referenced by name from field mappings via `lookupName`.
       x-celigo-ai-guidance:
         - |-
           ## Mirror invariant

@@ -1461,11 +1461,17 @@ Http:
             the lookup.  A ``lookupName`` that matches no entry in this
             array fails every record with ``Unable to find lookup in
             mapping configs - <name>``.
-          - **Handlebars expressions** — in the request fields the
-            import itself renders (relativeURI, headers, body),
-            ``{{lookup "name" value}}`` calls the lookup with ``value``
-            as input.  A mapping row's ``extract`` is not one of them:
-            written there as the row's value, the call leaves a
+          - **Handlebars expressions** — the request body
+            (``http.body``) is one request template where
+            ``{{lookup "name" value}}`` reaches a static lookup
+            (``map``) in this import's ``http.lookups``: it sends the
+            ``map`` value for a ``value`` the map holds and, when the
+            lookup has a ``default`` and ``allowFailures`` is unset,
+            that ``default`` for one the map lacks.  A save refuses the
+            call in ``http.relativeURI`` (422
+            ``async_lookup_not_allowed_in_relativeuri``).  A mapping
+            row's ``extract`` is not such a template: written there as
+            the row's value, the call leaves a
             placeholder and the record fails; tested there by ``#if`` or
             ``#compare``, it raises nothing and takes the same branch
             for every record.  A row uses ``lookupName`` (see
@@ -1515,9 +1521,9 @@ Http:
             type: string
             description: |
               Unique identifier for this lookup. Mapping fields reference it
-              via ``lookupName`` and Handlebars expressions in the import's
-              request fields call it via ``{{lookup "name" value}}``. Must
-              be unique within this resource's ``lookups`` array.
+              via ``lookupName``, and a ``{{lookup "name" value}}`` call in a
+              request template such as ``http.body`` references it by this
+              name. Must be unique within this resource's ``lookups`` array.
           method:
             type: string
             enum:
