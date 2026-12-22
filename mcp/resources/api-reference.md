@@ -13,7 +13,7 @@ mimeType: text/markdown
 
 This resource summarizes the Celigo integrator.io public REST API (v1) that backs the Celigo MCP tools. The authoritative, machine-readable source is the set of OpenAPI 3.2 specifications published on npm as [`@celigo/api-specs`](https://developer.celigo.com/api/using-the-api/openapi-specs): one self-contained document per resource under `dist/` (for example `dist/flow.yml`), with every `$ref` inlined.
 
-This page only documents endpoints currently exposed as MCP tools by this server. The Celigo API is much larger; see the canonical OpenAPI spec for the complete surface.
+This page only documents endpoints currently exposed as MCP tools by this server. The Celigo API is much larger; see the published specs for the complete surface.
 
 ## Base URLs
 
@@ -26,7 +26,7 @@ All paths below are relative to the base URL.
 
 ## Auth
 
-All requests require `Authorization: Bearer <token>` where `<token>` is an access token for the target account. Tokens are scoped to the account and environment (production vs sandbox).
+All requests require `Authorization: Bearer <token>` where `<token>` is an access token for the target account. A token reaches one account and one environment (Production, a sandbox, …); `GET /v1/tokenInfo` says which, though no MCP tool calls it.
 
 ## Resource Catalog (exposed tools)
 
