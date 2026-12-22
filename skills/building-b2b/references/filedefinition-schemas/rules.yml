@@ -240,11 +240,18 @@ Rule:
     ignoreIdentifier:
       type: boolean
       description: |
-        Fixed-width: the rule matches rows without looking for a
+        When true, the rule matches rows without looking for a
         row-type marker.  Set it on the row rule of a file whose rows
         carry no marker, inside a `container` so every row is read.
-        Without it such rows parse to one empty record (`{}`) with no
-        error, wrapped or not.
+
+        - **Fixed-width** — without it such rows parse to one empty
+          record (`{}`) with no error, wrapped or not.
+        - **Delimited** — with it, each row of a comma- or
+          tab-separated file whose rows carry no marker parses to one
+          record; a file that ends with the row delimiter yields one
+          more, empty, record (`{}`), and outside a `container` only
+          the first row is read.  Without it such a file parses to a
+          single `null` record with no error.
       examples: [true]
 
 Element:
@@ -325,6 +332,14 @@ Element:
         template filled from the record or the EDI profile
         (`{{{[Purchase Order Number]}}}`,
         `{{{ediProfile.controlNumber}}}`).
+
+        On a `delimited` row a parse doesn't evaluate a Handlebars
+        template in `value`: in a data column's `value` the key holds
+        the file's text at that position, and an element added after
+        the last column adds no key.  Not watched, so nothing is
+        claimed for them: a template in `value` on a `fixed`,
+        `delimited/x12` or `delimited/edifact` definition.  What a
+        parse does with `referenceValue` is said on that field.
       oneOf:
         - title: literal
           type: string
@@ -380,8 +395,13 @@ Element:
         Inclusive maximum string length.  See `minLength` for
         usage notes.
 
-        Generation pads a shorter non-empty value with spaces up to
-        `maxLength` (`minLength` doesn't pad).  An empty value stays
+        On a `delimited`, `delimited/x12` or `delimited/edifact`
+        definition, generation pads a shorter non-empty value with
+        trailing spaces up to `maxLength` only in the row whose first
+        element is named `ISA` (`minLength` doesn't pad); in any other
+        row the value is written as short as it is.  Not watched on a
+        `fixed` definition, so nothing is claimed for it.  An empty
+        value stays
         empty, except on ISA02/ISA04 elements that keep their
         standard names (`Authorization Information`, `Security
         Information`), which are written as `maxLength` spaces.  So a
@@ -398,14 +418,24 @@ Element:
     referenceValue:
       type: string
       description: |
-        Handlebars template that resolves to the element's value at
-        runtime instead of being read from the file.  Most common use
-        is binding EDI envelope fields to the trading-partner
-        profile, e.g. `{{{ediProfile.isa01}}}` or
+        Handlebars template that, on an X12 or EDIFACT definition,
+        resolves to the element's value when a file is parsed instead
+        of being read from the file.  Most common use is binding EDI
+        envelope fields to the trading-partner profile, e.g.
+        `{{{ediProfile.isa01}}}` or
         `{{{ediProfile.tpInterchangeId}}}`.  Generation doesn't read
         it: a definition that generates a file carries the template
         in `value`, and an element with both is written as its
         `value`.
+
+        On a `delimited` row a parse doesn't fill an element from it:
+        a `referenceValue` that computes from the row's columns
+        (`{{multiply quantity price}}`), names one (`{{{orderId}}}`)
+        or is literal text, on a data column or on an element added
+        after the last column, leaves the parsed records as they are
+        without it — the column keeps the file's text and the added
+        element adds no key.  Not watched: `referenceValue` on a
+        `fixed` definition.
 
         The linked EDI profile's fields resolve under
         `ediProfile.*`.  X12 profiles: `isa01`, `isa02`, `isa03`,
@@ -478,7 +508,14 @@ Element:
         an X12 ST02, that reference is `1` in the first transaction
         set's ST02 and SE02, `2` in the second's, and in GE01 the
         number of sets written.  Without the flag the reference comes
-        out empty.
+        out empty.  Elements of the same name with the flag share one
+        count, whichever rules they sit on: on the HL rows of a
+        record, of its orders and of their items the reference
+        numbered the rows `1` to `6` in file order.  A child row
+        reads the latest count, so a counter
+        that only its parent row's element feeds reads there as the
+        parent's place among its siblings, not as the number the
+        parent's row was given.
       examples: [true]
     ignore:
       type: boolean

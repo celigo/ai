@@ -136,7 +136,7 @@ AS2:
                 (preSave sets as2.partnerStationInfo.mdn.mdnSigning to 'NONE' if empty).
             verifyMDNSignature:
               type: boolean
-              description: When true, verifies the signature on MDNs returned by the partner. Requires unencrypted.partnerCertificate.
+              description: When true, verifies the signature on MDNs returned by the partner — over the MDN exactly as received when `preventCanonicalization` is true. Requires unencrypted.partnerCertificate.
         auth:
           type: object
           description: |-
@@ -637,9 +637,18 @@ AS2:
       description: |-
         When true, inbound messages are verified — and the `Received-Content-MIC` in the returned
         MDN is computed — over the content exactly as received, without first normalizing line
-        endings to CRLF; the partner's MDN signatures are verified the same way. Enable only when a
-        partner reports signature-verification failures or MIC mismatches caused by
-        canonicalization.
+        endings to CRLF; the partner's MDN signatures are verified the same way. Meant for a
+        partner whose signed messages fail verification, or who reports a MIC mismatch, although
+        the partner's certificate, the signature algorithm and the encoding match what the partner
+        sends.
+      x-celigo-ai-guidance:
+        - |-
+          When a partner's signed messages fail verification, or the partner reports a MIC
+          mismatch, and `unencrypted.partnerCertificate`, `userStationInfo.signing` and
+          `userStationInfo.encoding` already match what the partner sends, offer this setting
+          as a test — not as the established cause — and judge it by a message the partner
+          sends after the change; `userStationInfo.signing` documents when the MIC of a
+          message is computed.
       default: false
   # Certificate/key requireds are conditional on the signing/encryption settings of BOTH station
   # objects (see the per-field descriptions). The two form rules guard different fields and are

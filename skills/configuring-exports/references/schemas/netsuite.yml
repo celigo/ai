@@ -1093,9 +1093,8 @@ NetSuite:
             - |-
               Pause or resume a listener by disabling or enabling its flow; the field follows. Every
               `PUT` of a listener on an enabled flow must carry `disabled: false` — an omitted field or
-              a stale `true` inactivates the NetSuite registration while the flow stays enabled (the
-              UI never hits this because it writes back the document it read). A listener that has
-              stopped firing is re-registered by disabling and re-enabling the flow.
+              a stale `true` inactivates the NetSuite registration while the flow stays enabled. A
+              listener that has stopped firing is re-registered by disabling and re-enabling the flow.
             - |-
               A `PUT` that changes `type` back to `distributed` after the export was another type
               re-creates the listener: send `disabled: false` when the flow is enabled, or it comes

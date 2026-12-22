@@ -13,7 +13,7 @@ NetSuite:
         properties:
           name:
             type: string
-            description: Unique name for this lookup, referenced from mappings and handlebars templates with `{{lookup 'name' value}}`.
+            description: Unique name for this lookup. A mapping field references it with `lookupName`.
           recordType:
             type: string
             description: NetSuite record type searched by a dynamic lookup (for example, `customer`, `salesOrder`). Set with `searchField` or `expression`; omit for a static `map` lookup.
@@ -37,7 +37,9 @@ NetSuite:
               Fallback value returned when the lookup finds no match. Used together with `allowFailures`.
               `""`, `null` and an absent key are three stored states — the mapper's *Use empty string
               as default value*, *Use null as default value* and *Do nothing* — saved and read back as
-              written, in both `lookups` and `netsuite.lookups`.
+              written, in both `lookups` and `netsuite.lookups`. A save refuses a non-empty `default`
+              beside an explicit `allowFailures: false` (422 `not_supported`, "Lookups with default set
+              can not have allowFailures explicitly set to false.").
           allowFailures:
             type: boolean
             description: When true, an unmatched lookup falls back to `default` and processing continues; when false, an unmatched lookup fails the record.

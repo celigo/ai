@@ -88,7 +88,8 @@ Branch:
             operands): the record goes to the next branch that takes it, and a test run
             records `HANDLEBARS_EVALUATION_ERROR` (source `connector`) for it on the router's
             step and on the step before the router. A type-converted `extract` of the missing
-            field raises no error.
+            field raises no error. `Filter.expression.rules` names the helpers that fail this
+            way and the read through `join` with which most of them render for such a record.
 
             Example — route records whose `isDeleted` field is the string "false":
             ```json

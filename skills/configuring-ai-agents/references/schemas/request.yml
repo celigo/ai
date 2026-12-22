@@ -38,46 +38,61 @@ Request:
       properties:
         topic:
           required: [_topicId]
-    # AI agent code execution runs only on BYOK credentials: without a `_connectionId` the save
-    # succeeds but the agent fails when it runs.
+    # A guardrail or AI agent import saved without its configuration object is refused: the save
+    # asks for guardrail.type, or for the AI agent's model. Each rule is keyed on the missing
+    # object, so a body that carries it still reaches the code-execution rule.
     else:
       if:
-        not: { required: [_connectionId] }
-      then:
-        x-celigo-ui-override: >-
-          The AI agent form (forms/definitions/ai/aiAgent.js preSave, with the Add tools picker)
-          offers and keeps Code Execution only on a BYOK agent whose model metadata declares
-          supportsCodeExecution (a BYOK agent's existing tool also survives while that metadata
-          is unavailable), and strips it from a Celigo AI agent on save. Encoded to mirror the
-          form so builders produce agents that can run.
-        properties:
-          aiAgent:
+        properties: { adaptorType: { const: GuardrailImport } }
+        required: [adaptorType]
+        not: { required: [guardrail] }
+      then: { required: [guardrail] }
+      else:
+        if:
+          properties: { adaptorType: { const: AiAgentImport } }
+          required: [adaptorType]
+          not: { required: [aiAgent] }
+        then: { required: [aiAgent] }
+        # AI agent code execution runs only on BYOK credentials: without a `_connectionId` the save
+        # succeeds but the agent fails when it runs.
+        else:
+          if:
+            not: { required: [_connectionId] }
+          then:
+            x-celigo-ui-override: >-
+              The AI agent form (forms/definitions/ai/aiAgent.js preSave, with the Add tools picker)
+              offers and keeps Code Execution only on a BYOK agent whose model metadata declares
+              supportsCodeExecution (a BYOK agent's existing tool also survives while that metadata
+              is unavailable), and strips it from a Celigo AI agent on save. Encoded to mirror the
+              form so builders produce agents that can run.
             properties:
-              openai:
+              aiAgent:
                 properties:
-                  tools:
-                    items:
-                      properties:
-                        type:
-                          not: { const: code_execution }
-              litellm:
-                properties:
-                  _overrides:
+                  openai:
                     properties:
-                      gemini:
+                      tools:
+                        items:
+                          properties:
+                            type:
+                              not: { const: code_execution }
+                  litellm:
+                    properties:
+                      _overrides:
                         properties:
-                          tools:
-                            items:
-                              properties:
-                                type:
-                                  not: { const: codeExecution }
-                      anthropic:
-                        properties:
-                          tools:
-                            items:
-                              properties:
-                                type:
-                                  not: { const: codeExecution }
+                          gemini:
+                            properties:
+                              tools:
+                                items:
+                                  properties:
+                                    type:
+                                      not: { const: codeExecution }
+                          anthropic:
+                            properties:
+                              tools:
+                                items:
+                                  properties:
+                                    type:
+                                      not: { const: codeExecution }
   else:
     required: [_connectionId]
     # NetSuite REST APIs reuse the `http` object on a netsuite connection; `nsDomainType` picks

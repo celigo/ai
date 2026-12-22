@@ -248,7 +248,10 @@ Jdbc:
             description: |-
               Value returned when the query matches no rows. When omitted
               and `allowFailures` is false, an unmatched lookup halts the
-              record.
+              record. A save refuses a non-empty `default` beside an explicit
+              `allowFailures: false` (422 `not_supported`, "Lookups with
+              default set can not have allowFailures explicitly set to
+              false.").
       description: |-
         Lookup definitions executed against the JDBC connection. Each entry
         runs a `SELECT` and extracts a value used by field mappings

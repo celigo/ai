@@ -223,7 +223,11 @@ ImportBase:
         and `ToolImport` are the exception: the editor never reads this field on them — it
         maps an AI agent or guardrail step into the step's fixed input (`text` and `record`,
         plus `files` on an AI agent or a moderation guardrail) and a Tool step into the
-        tool's `input.schema`. On a file
+        tool's `input.schema`. A second exception, observed on a PostgreSQL `RDBMSImport`
+        with `rdbms.queryType` `INSERT` and its statement in `rdbms.query`: the editor
+        builds no list from this field there — its `Auto-populate destination fields`
+        action stays disabled with a sample saved. The other statement query types were
+        not observed. On a file
         transfer it is the generated file's record: for `file.type` `filedefinition` (EDI
         X12 / EDIFACT, fixed-width or another custom format) the definition's generate
         sample — a record whose nested arrays are the document's repeating loops, carried
@@ -234,7 +238,9 @@ ImportBase:
       x-celigo-ai-guidance:
         - |-
           Except on `AiAgentImport`, `GuardrailImport` and `ToolImport`, which never take
-          their destination from this field, the destination's source is decided in one
+          their destination from this field, and on a PostgreSQL `RDBMSImport` with
+          `rdbms.queryType` `INSERT` and its statement in `rdbms.query` (the next entry),
+          the destination's source is decided in one
           order — an HTTP connector on the connection, then a bulk-load table's columns, then
           an Integration App's metadata, then this field. Where it falls to this field, read
           it as the destination structure: on a file definition map into the record's
@@ -242,6 +248,14 @@ ImportBase:
           item identifier and its `QTY` quantities), on csv / xlsx / xml / json parse the
           text and map the first record. A field missing from it is missing from the
           sample, not evidence that the destination rejects it.
+        - |-
+          A second exception, observed on a PostgreSQL `RDBMSImport` with `rdbms.queryType`
+          `INSERT` and its statement in `rdbms.query`: the mapping editor's
+          `Auto-populate destination fields` action stays disabled with a sample saved, so
+          no destination list comes from this field. Do not read a sample saved on such an
+          import as the columns its statement writes. The other statement query types
+          (`UPDATE`, `per_record`, `per_page`, `first_page`) were not observed; a
+          `bulk_load` import keeps the table-columns rule of the entry above.
         - |-
           Refresh application metadata only where one of the earlier sources exists; an
           import whose destination falls to this field has nothing to refresh, and on a file
@@ -1528,6 +1542,21 @@ MappingField:
 
           A static (``map``) lookup named by such a row resolved for each line,
           on both record shapes.
+        - |-
+          That a request lookup named by a ``lists[].fields`` row does not get
+          each line's value is a known issue on Celigo's side. Such a lookup is
+          meant to run for every line, its template reading the line through
+          the list's path with a star — the forms that failed with
+          ``handlebars_template_parse_error`` above; a bare line field is not a
+          supported form there. Until it is fixed, a row that needs each line's
+          own looked-up value gets it from a static (``map``) lookup on the row,
+          or from a Mapper 2.0 mapping (``mappings``), where a request lookup
+          named by a row of an array the mapping builds resolved for each line.
+          Its request then reads the line in the forms
+          ``http.lookups[].relativeURI`` and ``http.lookups[].body`` each
+          document for such a row: the two differ (on a grouped record the
+          line's field is bare in ``body`` and under ``data.`` in
+          ``relativeURI``), and neither is a Mapper 1.0 star path.
     default:
       type: [string, 'null']
       description: |-

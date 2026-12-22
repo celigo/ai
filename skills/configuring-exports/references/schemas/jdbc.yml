@@ -144,8 +144,8 @@ JDBC:
 
             This is a plain SQL UPDATE query string, NOT a structured object.
 
-            The query runs AFTER each record is successfully exported, setting a flag
-            to indicate the record has been processed.
+            The query sets a flag on the records a run exports, so that later runs
+            skip them.
 
             Format: "UPDATE <table> SET <column>=<value> WHERE <id_column>={{record.<id_field>}}"
 

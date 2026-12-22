@@ -295,8 +295,17 @@ Filter:
               (source `import_filter` on an import; the other records are still processed), and
               `POST /v1/processors/filter` and an import or export preview refuse the whole
               call with 422. The processor refuses `substring`, `regexMatch`, `regexReplace`,
-              `regexSearch`, `dateAdd` and `hash` on a missing field the same way.
-              A test beside the helper doesn't prevent the failure while the helper is one of
+              `regexSearch`, `hash`, `hmac` and `dateAdd` on a missing field the same way.
+            - Reading the field through `join` keeps `substring`, `regexMatch`, `regexReplace`,
+              `regexSearch`, `hash` and `hmac` from failing:
+              `"{{regexMatch (join \"\" record.ref \"\") \"[0-9]+\"}}"` renders the same as the
+              bare read for a record whose `ref` is text, and for a record with no `ref` or a
+              null `ref` it renders empty instead of failing. So do `regexReplace` and
+              `substring`; `regexSearch` renders `-1`, and `hash` and `hmac` the digest of empty
+              text. `jsonSerialize` and `dateAdd` have no such read: through `join`,
+              `jsonSerialize` serializes empty text for a record without the field, and
+              `dateAdd` is still refused.
+            - A test beside the helper doesn't prevent the failure while the helper is one of
               the first two operands of its `and` or `or` (see Logical Operators). A plain
               `"{{record.flag}}"` renders empty instead.
 
