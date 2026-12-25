@@ -36,7 +36,10 @@ Script:
     postResponseHookToProcessOnChildRecord:
       type: boolean
       default: false
-      description: When true, postResponseMap hooks run once per child record in a one-to-many mapping instead of once per parent.
+      description: |-
+        When true, a `postResponseMap` hook on a flow's HTTP lookup step runs once per record, or
+        once per child record of a one-to-many lookup, instead of once per page of records. The
+        hook of an HTTP import step runs once per page either way.
     debugUntil:
       type: string
       format: date-time
