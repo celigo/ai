@@ -104,9 +104,12 @@ PageProcessor:
             `options.postResponseMapData` (the records, with response mapping applied) and
             `options.responseData` (the step's per-record results, in the same order) and returns
             `postResponseMapData`, same length. What an entry holds depends on the step and on
-            the record's outcome. Import step: the entry of a record that was written carries the
-            `statusCode` and the destination's reply, and no error (`errors` absent or an empty
-            array). Lookup step, where no entry has a `statusCode`: the entry of a record the
+            the record's outcome. Import step that is not one-to-many: the entry of a record that
+            was written carries the `statusCode` and the destination's reply, and no error
+            (`errors` absent or an empty array). Lookup step (here and in the failed-record text
+            below, a lookup that is not one-to-many and whose hook's script does not set
+            `postResponseHookToProcessOnChildRecord`), where no entry has a `statusCode`: the
+            entry of a record the
             lookup returned records for carries them in `data`, and the entry of a record the
             lookup returned nothing for carries an empty `data`. In both, `errors` is an array,
             empty unless the lookup's request was refused first and answered when the platform
@@ -115,7 +118,17 @@ PageProcessor:
             for both entries, and on a Celigo File storage connection for a lookup that
             returned a record; a known issue, described in the guidance). The entry of a
             record the lookup's `inputFilter` skipped carries an empty `data`, an empty
-            `errors` and `ignored: true`. A record the step failed is in neither array unless
+            `errors` and `ignored: true`. Outside that scope (seen on HTTP steps in flow runs,
+            2026-12-23 and 2026-12-25): when that script setting is true, a lookup step's hook
+            runs once per record, or once per child record of a one-to-many lookup, and its one
+            `responseData` entry has a `statusCode`; without it, a one-to-many lookup's entry is
+            an array with one element per child record and no `data` of its own, and is an empty
+            array for a record that has no child records. On a one-to-many import step the entry
+            is an array with one element per child record whether that setting is true or not, and
+            an empty array for a record that has no child records. With `proceedOnFailure` true,
+            the import's element for a child that was written held `statusCode` 200, and the one
+            for a child that failed held `statusCode` 422 and `errors`, an array. A record the
+            step failed is in neither `postResponseMapData` nor `responseData` unless
             `proceedOnFailure` is true. Then it is included. On an import step it carries the
             fields its response mapping extracted from the failure envelope (`statusCode` 422 and
             `errors`; `id` only when the id path resolves on the destination's reply), and its
@@ -151,9 +164,9 @@ PageProcessor:
               "application"}]`) and `recordId`.
               A run with `proceedOnFailure` false over a returned, a failed and a skipped record
               held the returned and the skipped record in both arrays and nothing for the failed
-              one. So a hook on a lookup step that lets a record through only when its entry's
-              `statusCode` is 2xx reads `undefined` and stops every record. Read the entry
-              instead: an entry with no `data`, or with an error that is not marked
+              one. So in these runs a hook that lets a record through only when its entry's
+              `statusCode` is 2xx reads `undefined` and stops every record. Read such an entry (an
+              object, as here) instead: an entry with no `data`, or with an error that is not marked
               `resolved: true`, is a failed lookup (the next item says what a resolved error
               is), `ignored` true a skipped one, an empty `data` no match.
             - |-
@@ -193,7 +206,8 @@ PageProcessor:
               resolved error.
               So a hook that stops or skips a record whenever its entry's `errors` is not
               empty stops each record whose lookup was refused first, although the lookup
-              was answered. Read the entry in the previous item's order instead. It is a
+              was answered. Read an entry that is an object, as in these runs, in the
+              previous item's order instead. It is a
               failed lookup when it has no `data` or holds an error that is not marked
               `resolved: true`:
               `!Array.isArray(entry.data) || (entry.errors || []).some(e => e.resolved !== true)`.
