@@ -1141,28 +1141,41 @@ Mappings:
             editor shows for such a row, and which of its actions would make
             the saved row `Active`.
           - |-
-            The editor saves the top row of an import's `rows [ ]` structure
-            as `Draft` while that row has child `mappings` and no entry
-            `extract` — also at a later save, after its `status` had been set
-            `Active` — and keeps it `Active` once its entry holds an
-            `extract`. Watched in the editor 2026-12-07 and 2026-12-09, and
-            read from the audit log of editor saves on database imports. That
-            is how the editor works, not a fault in the mapping: never give a
-            save from the editor as the fix for such a row. Saves of any
-            other row of that shape were not watched.
+            The mapping editor saves an `objectarray` row at the top level of
+            an import's mappings as `Draft` while that row has child
+            `mappings` and no entry `extract` — also at a later save, after
+            its `status` had been set `Active`. It kept the row `Active` with
+            these entry `extract` values: `"$"` and `"$[*]"` on the top row
+            of the `rows [ ]` structure of a Snowflake import (watched in the
+            editor 2026-12-07 and 2026-12-09), and `"$"` on a named row of an
+            HTTP import with one `buildArrayHelper` entry and object records
+            (watched 2026-12-24). That is how the editor works, not a fault
+            in the mapping: never give a save from the editor as the fix for
+            such a row. Editor saves not watched, so nothing is claimed for
+            them: of such a row further down a tree, of a named row with
+            several entries, of a named row with any other `extract`, and of
+            a named row with an `extract` while records arrive grouped.
           - |-
-            An entry `extract` on that top row is not a neutral change —
-            watched in the editor and live-verified on Snowflake, 2026-12-07
-            and 2026-12-09. On object records (the children read `$.field`)
-            `"$"` loaded the same rows as no `extract`, and `"$[*]"` wrote
-            rows of nulls with no error. On grouped records (the children
-            read `$[*].field`) no `extract` kept what the mapping loads:
-            `"$"` loaded a group's row once per row of the group; `"$[*]"` —
-            what the editor's source list writes there, leaving the children
-            as they are — wrote a row of nulls per row of the group with no
-            error, and with every child re-pointed to `$.field` loaded one
-            row per row of a group. So set the `status` alone, and add no
+            An entry `extract` on such a named row is not a neutral change
+            either — live-verified on an HTTP import, 2026-12-24. On object
+            records `"$"` sent the same body as no `extract`: one element. On
+            a grouped record of two rows no `extract` sent one element and
+            `"$"` sent it once per row. So set the `status` alone, and add no
             `extract` to such a row unless asked.
+          - |-
+            An entry `extract` on the top row of the `rows [ ]` structure is
+            not a neutral change — watched in the editor and live-verified on
+            Snowflake, 2026-12-07 and 2026-12-09. On object records (the
+            children read `$.field`) `"$"` loaded the same rows as no
+            `extract`, and `"$[*]"` wrote rows of nulls with no error. On
+            grouped records (the children read `$[*].field`) no `extract`
+            kept what the mapping loads: `"$"` loaded a group's row once per
+            row of the group; `"$[*]"` — what the editor's source list writes
+            there, leaving the children as they are — wrote a row of nulls
+            per row of the group with no error, and with every child
+            re-pointed to `$.field` loaded one row per row of a group. So set
+            the `status` alone, and add no `extract` to such a row unless
+            asked.
         enum:
           - Active
           - Draft
