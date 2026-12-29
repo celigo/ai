@@ -14,9 +14,14 @@ name: Sync schemas from integrator-api-specs
 # - Repo/org setting "Allow GitHub Actions to create and approve pull
 #   requests" must be enabled, or the gh pr create step fails.
 #
-# The PR is created with the workflow's GITHUB_TOKEN, so other workflows do
-# not trigger on it (GitHub's anti-recursion rule). That is fine: the same
-# leak lint the PR-triggered workflow runs has already gated the sync here.
+# The PR is created with the workflow's GITHUB_TOKEN, so GitHub holds the
+# PR's own pull_request runs for a maintainer's approval (its anti-recursion
+# rule). So once the sync has pushed, the `checks` job runs pr-checks.yml on
+# the pushed commit, and the `report` job posts the result on that commit as
+# the commit status "pr-checks": the name of the check every other PR gets,
+# so a required "pr-checks" reports on the sync PR with no approval. (A
+# workflow_dispatch run would not do: GitHub does not count the checks of
+# such a run for a pull request.)
 #
 # A failed run opens the issue "Schema sync is failing" (or comments on it if
 # it is open) with the sync's ERROR lines by class; the next successful run
@@ -29,6 +34,8 @@ name: Sync schemas from integrator-api-specs
 #   quarantine reasons only (scripts/sync-schemas.mjs is written to that rule).
 # - Never add a pull_request/pull_request_target trigger to this workflow:
 #   it holds a secret, and fork PRs must never be able to reach it.
+# - The `checks` job passes no secret to pr-checks.yml, which must stay
+#   secretless (see its header).
 # - Keep third-party actions pinned to full commit SHAs.
 
 on:
@@ -46,6 +53,8 @@ permissions:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.pr.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -77,6 +86,7 @@ jobs:
         run: node scripts/sync-schemas.mjs --ias .ias 2>&1 | tee "${RUNNER_TEMP}/sync.log"
 
       - name: Open or update the sync PR
+        id: pr
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -109,6 +119,7 @@ jobs:
             gh pr edit "${branch}" --body "${body}"
             echo "Updated the existing open sync PR."
           fi
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the sync-failure issue
         if: failure()
@@ -126,3 +137,35 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node scripts/sync-status-issue.mjs success --run-url "${RUN_URL}"
+
+  checks:
+    needs: sync
+    if: needs.sync.outputs.sha != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/pr-checks.yml
+    with:
+      sha: ${{ needs.sync.outputs.sha }}
+
+  # This run's own checks land on main's commit, not the sync PR's, so the
+  # result goes to the PR as a commit status (GitHub's advice for GITHUB_TOKEN
+  # over a check run made through the API). A cancelled run posts nothing,
+  # which leaves "pr-checks" pending on the PR.
+  report:
+    needs: [sync, checks]
+    if: ${{ !cancelled() && needs.sync.result == 'success' && needs.sync.outputs.sha != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write
+    steps:
+      - name: Post the result on the sync PR's head commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.sync.outputs.sha }}
+          RESULT: ${{ needs.checks.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "${RESULT}" = "success" ]; then state=success; else state=failure; fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${SHA}" \
+            -f state="${state}" -f context=pr-checks -f target_url="${RUN_URL}" \
+            -f description="PR checks on the commit the schema sync pushed: ${RESULT}"
