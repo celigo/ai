@@ -1,0 +1,72 @@
+name: PR checks
+
+# One check, "pr-checks", on every pull request whatever it touches, so it can be required on main:
+# - the schema guards and the tooling's tests: scripts/lint-schemas.mjs (born from the Aug 2026
+#   responseMapping Mongoose leak, which shipped a silently data-corrupting shape to agents for two
+#   months), scripts/check-schema-refs.mjs (born from the Oct 2026 audit that found every synced
+#   base.yml missing) and node --test scripts/*.test.mjs;
+# - scripts/check-added-lines.mjs on the lines the pull request adds: it fails on a token, a machine
+#   path or a host that is not public, and only annotates e-mail addresses and 24-hex ids;
+# - scripts/check-cli-mentions.mjs against the published CLI pinned below: every command and flag the
+#   repository names must exist in it. Bump the pin on purpose, after a CLI release, in its own PR.
+# It replaces the path-filtered "Lint reference schemas" workflow: a required check that a path filter
+# skips leaves the pull request waiting for it.
+#
+# The schema sync opens its PR with GITHUB_TOKEN, so GitHub holds this workflow's run on that PR for a
+# maintainer's approval. sync-schemas.yml calls this workflow on the commit it pushed instead, and posts
+# the result on that commit as the commit status "pr-checks" (see its header).
+#
+# PUBLIC-REPO CAUTIONS (invariants for future edits):
+# - This workflow runs untrusted fork code by design (the PR's own scripts).
+#   It must STAY secretless with read-only permissions: never add secrets,
+#   and never convert the trigger to pull_request_target.
+# - Keep third-party actions pinned to full commit SHAs, and the CLI to an exact version.
+
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      sha:
+        description: The commit to check (the one the schema sync pushed)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CELIGO_CLI_VERSION: 2026.12.5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 22
+
+      - name: Lint schemas for leak signatures
+        run: node scripts/lint-schemas.mjs
+
+      - name: Check every $ref resolves inside its skill
+        run: node scripts/check-schema-refs.mjs
+
+      - name: Test the tooling
+        run: node --test scripts/*.test.mjs
+
+      - name: Scan the lines this change adds
+        env:
+          DIFF_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          DIFF_HEAD: ${{ github.event.pull_request.head.sha || inputs.sha }}
+        run: node scripts/check-added-lines.mjs --base "$DIFF_BASE" --head "$DIFF_HEAD" --annotate
+
+      - name: Install the pinned published CLI
+        run: npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts --no-audit --no-fund "@celigo/celigo-cli@${CELIGO_CLI_VERSION}"
+
+      - name: Check every CLI command and flag the repository names
+        run: node scripts/check-cli-mentions.mjs --cli "$RUNNER_TEMP/cli/node_modules/.bin/celigo" --annotate
