@@ -4,10 +4,16 @@
  *
  * The CLI installs the skills from `main`, so a merged line reaches users at once. This reads
  * `git diff -U0 <base>...<head>`, the lines the head adds since it left the base (a renamed file counts
- * only its changed lines), and tests each added line against five patterns:
+ * only its changed lines), and tests each added line against six patterns:
  *  - `token`, `machine-path` and `host` fail the check: a credential shape (GitHub, Slack, AWS and `sk-`
- *    keys, a JWT, a private key block), a home folder on macOS, Linux or Windows, and a host that is not
- *    public (an internal, corp or local domain, a private IPv4 address, a celigo.net or celigo.io name);
+ *    keys, a JWT, a private key block), a home folder on macOS, Linux or Windows, and an infrastructure
+ *    host (a celigo.net or celigo.io name, a Kubernetes service name with real names in it, a cloud
+ *    instance-metadata address or name, a cloud provider's internal DNS name, a host named after a
+ *    tooling product), which is ours or a cloud's wherever it is written;
+ *  - `private-host` (a private IPv4 address in 10/8, 172.16/12 or 192.168/16, or a name ending in local,
+ *    corp or internal) is what a customer's on-prem system is called, so it only warns on a line of skill
+ *    content: under skills/, mcp/ or commands/, and not a YAML comment line. It fails anywhere else
+ *    (scripts, workflows, the repository's own files), where no customer example belongs;
  *  - `email` (an address outside example.com) and `hex-id` (a whole-word 24-hex id, the shape of a
  *    record id) only warn: most are placeholders, so a reviewer reads them.
  * It prints the pattern, file and line of each hit and never the text that matched, since its output
@@ -18,7 +24,7 @@
  * hit shows on the diff at its line. Prints one `FAIL <pattern> <file>:<line>` or
  * `WARN <pattern> <file>:<line>` per hit, then the number of added lines and of matching lines per
  * pattern. File names are printed with GitHub's workflow-command escaping.
- * Exits 1 on a token, a machine path or a host, 2 on bad arguments or a revision that does not resolve.
+ * Exits 1 on any FAIL, 2 on bad arguments or a revision that does not resolve.
  */
 import { execFileSync } from "node:child_process";
 import { Buffer } from "node:buffer";
@@ -28,41 +34,104 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ALLOWED_EMAIL_DOMAIN = "example.com";
 const EMAIL = /[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})/g;
 
-// Each regex is written so that its own source line matches none of the patterns (hence `github[_]pat_`):
-// this file's lines are scanned like any other added line.
+// A dot-separated name. A label may be a template token (`*`, `<name>`, `{name}`, `{{ name }}`, `${name}`).
+const LABEL = String.raw`(?:[a-z0-9](?:[a-z0-9_-]*[a-z0-9])?|\*|<[a-z0-9_-]+>|\{\{?\s*[a-z0-9_.-]+\s*\}?\}|\$\{?[a-z0-9_]+\}?)`;
+const DOTTED_NAME = new RegExp(String.raw`(?<![a-z0-9_.-])(?:${LABEL}\.)+[a-z][a-z0-9-]*(?![a-z0-9_-]|\.[a-z0-9*<{$])`, "gi");
+const PLACEHOLDER_WORDS = new Set([
+	"example", "foo", "bar", "baz", "namespace", "hostname", "my-service", "your-service", "service-name", "my-svc",
+	"my-namespace", "your-namespace", "my-host", "your-host", "host-name", "my-server", "your-server", "my-app",
+	"your-app", "app-name",
+]);
+const DOCUMENTATION_TLDS = new Set(["example", "invalid", "test", "localhost"]);
+const METADATA_NAMES = [["metadata", "google", "internal"], ["metadata", "goog"]];
+const TOOL_LABEL = /(?:^|-)(?:jenkins|splunk|grafana|argocd|argo-cd|vault|kibana|sonarqube|prometheus|alertmanager)\d*(?:-|$)/;
+
+const isPlaceholder = (label) => /^[*<{$]/.test(label) || PLACEHOLDER_WORDS.has(label);
+const realLabels = (labels) => labels.some((label) => !isPlaceholder(label));
+
+/**
+ * Whether a dot-separated name is infrastructure, ours or a cloud's, by its shape alone: a cloud metadata
+ * name, a Kubernetes service name (`<name>.<namespace>.svc`, alone or followed by the cluster domain), a
+ * cloud provider's internal DNS name (ending in ec2 or compute and then internal, or `<vm>.c.<project>`
+ * and then internal), or a host with a tooling product's name as a label below its domain. A name whose
+ * own labels are all placeholders is a pattern,
+ * not a host, and a name under example.com, example.org, example.net or a documentation top-level name
+ * (example, invalid, test, localhost) is never infrastructure.
+ */
+export function isInfrastructureName(name) {
+	const labels = name.toLowerCase().split(".");
+	const n = labels.length;
+	const at = (i) => labels[n - 1 - i];
+	if (DOCUMENTATION_TLDS.has(at(0)) || (at(1) === "example" && ["com", "org", "net"].includes(at(0)))) return false;
+	if (METADATA_NAMES.some((known) => known.join() === labels.join())) return true;
+	const clusterLocal = at(0) === "local" && at(1) === "cluster";
+	const svcAt = clusterLocal ? n - 3 : n - 1;
+	if (labels[svcAt] === "svc" && (clusterLocal || svcAt >= 2)) return realLabels(labels.slice(0, svcAt));
+	if (clusterLocal) return realLabels(labels.slice(0, n - 2));
+	if (at(0) === "internal" && n >= 3 && (at(1) === "ec2" || at(1) === "compute")) return realLabels(labels.slice(0, n - 2));
+	if (at(0) === "internal" && n >= 4 && at(2) === "c") return realLabels([...labels.slice(0, n - 3), at(1)]);
+	return labels.slice(0, -2).some((label) => TOOL_LABEL.test(label));
+}
+
+/**
+ * Whether a private-network host on this added line can be a customer's on-prem example: a line of skill
+ * content (skills/, mcp/, commands/) that is not a YAML comment. A YAML comment is a note, not an example.
+ */
+export function allowsCustomerHost(file, text) {
+	return /^(?:skills|mcp|commands)\//.test(file) && !(/\.ya?ml$/i.test(file) && /^\s*#/.test(text));
+}
+
+const always = () => "error";
+const warnOnly = () => "warning";
+const DOCUMENTATION_HOSTS = "a documentation range (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) or an .example name";
+
+// Each regex is written so that its own source line matches none of the patterns (hence `github[_]pat_`
+// and `25[4]`): this file's lines are scanned like any other added line.
+// `level(file, text)` is "error" for a hit that fails the check and "warning" for one that only warns.
 export const PATTERNS = [
 	{
 		name: "token",
-		fails: true,
+		level: always,
 		test: (text) => /gh[pousr]_|github[_]pat_|xox[abpr]-|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{10,}\.eyJ|-----BEGIN [A-Z ]*PRIVATE KEY/.test(text),
-		message: "This added line looks like a credential. Remove it, and revoke the credential if it is real.",
+		message: { error: "This added line looks like a credential. Remove it, and revoke the credential if it is real." },
 	},
 	{
 		name: "machine-path",
-		fails: true,
+		level: always,
 		test: (text) => /(?:\/Users|\/home)\/[^/ ]+\/|[A-Z]:\\Users\\/.test(text),
-		message: "This added line holds a path inside someone's home folder. Use a placeholder path.",
+		message: { error: "This added line holds a path inside someone's home folder. Use a placeholder path." },
 	},
 	{
 		name: "host",
-		fails: true,
+		level: always,
 		test: (text) =>
-			/\.(?:internal|corp|local)(?:[^A-Za-z0-9.-]|$)|(?:^|[^0-9.])(?:10\.[0-9]+|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.[0-9]+\.[0-9]+|\.celigo\.(?:net|io)(?:[^A-Za-z0-9-]|$)/.test(
-				text,
-			),
-		message: "This added line names a host that is not public. Use a public host or an example.com name.",
+			/\.celigo\.(?:net|io)(?:[^A-Za-z0-9-]|$)|(?<![0-9.])(?:169\.254\.(?:169\.254|170\.2)|100\.100\.100\.200)(?![0-9]|\.[0-9])|(?<![0-9a-f:])fd00:ec2::25[4](?![0-9a-f:])/i.test(text) ||
+			[...text.matchAll(DOTTED_NAME)].some((m) => isInfrastructureName(m[0])),
+		message: {
+			error:
+				"This added line names an infrastructure host: a celigo.net or celigo.io name, a Kubernetes service name, a cloud metadata address or name, a cloud provider's internal DNS name, or a host named after a tooling product. Describe it by kind, or use an example.com name.",
+		},
+	},
+	{
+		name: "private-host",
+		level: (file, text) => (allowsCustomerHost(file, text) ? "warning" : "error"),
+		test: (text) => /\.(?:internal|corp|local)(?:[^A-Za-z0-9.-]|$)|(?:^|[^0-9.])(?:10\.[0-9]+|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.[0-9]+\.[0-9]+/.test(text),
+		message: {
+			warning: `This added line names a private-network host (a private IPv4 address, or a name ending in local, corp or internal), allowed in skill content as a customer's on-prem example. Check that it is invented, not copied from an account; ${DOCUMENTATION_HOSTS} is better still.`,
+			error: `This added line names a private-network host (a private IPv4 address, or a name ending in local, corp or internal) outside skill content or in a YAML comment, where no customer example belongs. Use ${DOCUMENTATION_HOSTS}.`,
+		},
 	},
 	{
 		name: "email",
-		fails: false,
+		level: warnOnly,
 		test: (text) => [...text.matchAll(EMAIL)].some((m) => m[1].toLowerCase() !== ALLOWED_EMAIL_DOMAIN),
-		message: "This added line holds an e-mail address outside example.com. Check that it is a placeholder.",
+		message: { warning: "This added line holds an e-mail address outside example.com. Check that it is a placeholder." },
 	},
 	{
 		name: "hex-id",
-		fails: false,
+		level: warnOnly,
 		test: (text) => /(?<![A-Za-z0-9_])[0-9a-f]{24}(?![A-Za-z0-9_])/.test(text),
-		message: "This added line holds a 24-hex id. Check that it is a placeholder and not an account's id.",
+		message: { warning: "This added line holds a 24-hex id. Check that it is a placeholder and not an account's id." },
 	},
 ];
 
@@ -139,10 +208,14 @@ export function matchingPatterns(text) {
 	return PATTERNS.filter((pattern) => pattern.test(text)).map((pattern) => pattern.name);
 }
 
-/** Every hit in a diff as `{ file, line, pattern }`, in diff order, and the number of added lines. */
+const byName = new Map(PATTERNS.map((pattern) => [pattern.name, pattern]));
+
+/** Every hit in a diff as `{ file, line, pattern, level }`, in diff order, and the number of added lines. */
 export function scanDiff(diff) {
 	const lines = addedLines(diff);
-	const hits = lines.flatMap(({ file, line, text }) => matchingPatterns(text).map((pattern) => ({ file, line, pattern })));
+	const hits = lines.flatMap(({ file, line, text }) =>
+		matchingPatterns(text).map((pattern) => ({ file, line, pattern, level: byName.get(pattern).level(file, text) })),
+	);
 	return { added: lines.length, hits };
 }
 
@@ -150,22 +223,21 @@ export function scanDiff(diff) {
 const escapeData = (text) => String(text).replace(/[%\x00-\x1f\x7f-\x9f\u2028\u2029]/g, (ch) => encodeURIComponent(ch));
 const escapeProperty = (text) => escapeData(text).replaceAll(":", "%3A").replaceAll(",", "%2C");
 
-const byName = new Map(PATTERNS.map((pattern) => [pattern.name, pattern]));
+const fails = (hits) => hits.some((hit) => hit.level === "error");
 
 function printResult({ added, hits }, annotate) {
 	for (const hit of hits) {
-		const pattern = byName.get(hit.pattern);
 		const where = `${escapeData(hit.file)}:${hit.line}`;
-		if (pattern.fails) console.error(`FAIL ${hit.pattern} ${where}`);
+		if (hit.level === "error") console.error(`FAIL ${hit.pattern} ${where}`);
 		else console.log(`WARN ${hit.pattern} ${where}`);
 		if (annotate) {
-			const level = pattern.fails ? "error" : "warning";
-			console.log(`::${level} file=${escapeProperty(hit.file)},line=${hit.line},title=Added-line scan (${hit.pattern})::${pattern.message}`);
+			const message = byName.get(hit.pattern).message[hit.level];
+			console.log(`::${hit.level} file=${escapeProperty(hit.file)},line=${hit.line},title=Added-line scan (${hit.pattern})::${message}`);
 		}
 	}
 	const counts = PATTERNS.map(({ name }) => `${name}=${hits.filter((hit) => hit.pattern === name).length}`);
 	const summary = `added=${added} ${counts.join(" ")}`;
-	if (hits.some((hit) => byName.get(hit.pattern).fails)) console.error(summary);
+	if (fails(hits)) console.error(summary);
 	else console.log(summary);
 }
 
@@ -210,7 +282,7 @@ function main() {
 	console.log(`check-added-lines: ${commits.base.slice(0, 12)}...${commits.head.slice(0, 12)}`);
 	const result = scanDiff(gitDiff(repoRoot, commits.base, commits.head));
 	printResult(result, args.includes("--annotate"));
-	if (result.hits.some((hit) => byName.get(hit.pattern).fails)) {
+	if (fails(result.hits)) {
 		console.error("\nEach FAIL names an added line that must not reach this public repository: remove the value, and revoke it if it is a real credential.");
 		process.exit(1);
 	}

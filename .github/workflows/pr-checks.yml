@@ -6,7 +6,8 @@ name: PR checks
 #   months), scripts/check-schema-refs.mjs (born from the Oct 2026 audit that found every synced
 #   base.yml missing) and node --test scripts/*.test.mjs;
 # - scripts/check-added-lines.mjs on the lines the pull request adds: it fails on a token, a machine
-#   path or a host that is not public, and only annotates e-mail addresses and 24-hex ids;
+#   path or an infrastructure host, and only annotates e-mail addresses, 24-hex ids and, in skill
+#   content, private-network hosts (a customer's on-prem systems); see its header;
 # - scripts/check-cli-mentions.mjs against the published CLI pinned below: every command and flag the
 #   repository names must exist in it. Bump the pin on purpose, after a CLI release, in its own PR.
 # It replaces the path-filtered "Lint reference schemas" workflow: a required check that a path filter
