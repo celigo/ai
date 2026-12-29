@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -10,6 +10,7 @@ import {
 	addedLines,
 	allowsCustomerHost,
 	isInfrastructureName,
+	isMetadataIpv6,
 	matchingPatterns,
 	scanDiff,
 	unquotePath,
@@ -31,16 +32,24 @@ const FAILING = {
 	"machine-path": ["/Us" + "ers/someone/notes.md", "cd /ho" + "me/someone/.ssh", "C:" + "\\Users\\someone\\notes.md"],
 	host: ["api.celi" + "go.net", "x.celi" + "go.io/path", "postgres.default.s" + "vc", "jen" + "kins.acme.com", "https://grafana" + "-prod.acme.io/d/x"],
 };
-// Infrastructure shapes under a name ending in internal or local are also private-host shapes.
+// Infrastructure shapes under a name ending in internal, corp or local: ours decides, so they are host only.
 const INFRASTRUCTURE_PRIVATE = [
 	"redis.cache.svc.cluster.lo" + "cal:6379",
 	"metadata.google.inter" + "nal",
+	"METADATA.GOOGLE.INTER" + "NAL",
+	"time.google.inter" + "nal",
 	"ip-10-0-0-1.ec2.inter" + "nal",
 	"ip-10-0-0-1.us-west-2.compute.inter" + "nal",
 	"vm-1.us-central1-a.c.proj-1.inter" + "nal",
+	"jen" + "kins.prod.inter" + "nal",
+	"jenkins.inter" + "nal",
+	"JENKINS.INTER" + "NAL",
+	"argo" + "cd.ops.co" + "rp",
+	"splunk" + "-us.ops.lo" + "cal",
 ];
-const METADATA_ADDRESSES = ["http://169.25" + "4.169.254/latest/", "169.25" + "4.170.2", "100.100.10" + "0.200", "[fd00:ec2::" + "254]", "metadata.go" + "og"];
-// A customer's on-prem systems: connection hosts, JDBC, SFTP and AS2 URLs.
+const METADATA_IPV6 = ["[fd00:ec2::" + "254]", "fd00:ec2:0:0:0:0:0:" + "254", "fd00:0ec2::" + "254", "http://[fd00:ec2::0" + "254]/latest/", "FD00:EC2::" + "254"];
+const METADATA_ADDRESSES = ["http://169.25" + "4.169.254/latest/", "169.25" + "4.170.2", "100.100.10" + "0.200", ...METADATA_IPV6, "metadata.go" + "og"];
+// A customer's on-prem systems: connection hosts, JDBC, SFTP and AS2 URLs, in either case.
 const PRIVATE = [
 	"host: 192.16" + "8.1.50",
 	"sqlserver.corp.lo" + "cal",
@@ -49,6 +58,8 @@ const PRIVATE = [
 	"http://172.2" + "0.0.5:4080/as2",
 	"db01.acme.inter" + "nal",
 	"pg.acme.co" + "rp",
+	"SQLSERVER.CORP.LO" + "CAL",
+	"server: PG.ACME.CO" + "RP",
 ];
 const WARNING = {
 	email: ["someone" + "@" + "acme.test", "a" + "@" + "mail.example.com"],
@@ -65,6 +76,8 @@ const CLEAN = [
 	"_" + "ab".repeat(12),
 	"<service>.<namespace>.svc and my-service.my-namespace.svc, but not foo.svc",
 	"jenkins.example.com, grafana.acme.test, a vault and the metadata.google.com docs",
+	"plugins.jenkins.io, jenkins.io, grafana.com and mygrafana.acme.com",
+	"fd00:ec2::253, fd00:ec2:1::254 and fd00:ec2::",
 	"netsuite.internalId and record.internalId",
 ];
 
@@ -78,7 +91,7 @@ test("PATTERNS fail on a token, a machine path and an infrastructure host, and w
 		["email", "warning"],
 		["hex-id", "warning"],
 	]);
-	for (const [file, text] of [["scripts/a.mjs"], [".github/workflows/a.yml"], ["skills/a/references/s.yml", "  # note"]]) {
+	for (const [file, text] of [["scripts/a.mjs"], [".github/workflows/a.yml"], ["skills/a/references/s.yml", `  # ${PRIVATE[0]}`]]) {
 		assert.deepEqual(levels(file, text).map(([, level]) => level), ["error", "error", "error", "error", "warning", "warning"], file);
 	}
 });
@@ -87,10 +100,18 @@ test("matchingPatterns names each pattern a bad shape matches, and none for plac
 	for (const [name, shapes] of Object.entries({ ...FAILING, ...WARNING, host: [...FAILING.host, ...METADATA_ADDRESSES], "private-host": PRIVATE })) {
 		for (const shape of shapes) assert.deepEqual(matchingPatterns(`text ${shape} text`), [name], shape);
 	}
-	for (const shape of INFRASTRUCTURE_PRIVATE) assert.deepEqual(matchingPatterns(`text ${shape} text`), ["host", "private-host"], shape);
+	for (const shape of INFRASTRUCTURE_PRIVATE) assert.deepEqual(matchingPatterns(`text ${shape} text`), ["host"], shape);
 	assert.deepEqual(matchingPatterns("*.svc.cluster.lo" + "cal"), ["private-host"]);
 	for (const text of CLEAN) assert.deepEqual(matchingPatterns(text), [], text);
 	assert.deepEqual(matchingPatterns(`${FAILING.host[0]} ${WARNING.email[0]}`), ["host", "email"]);
+	assert.deepEqual(matchingPatterns(`${FAILING.host[0]} ${PRIVATE[0]}`), ["host"]);
+});
+
+test("isMetadataIpv6 reads the metadata address in any spelling, and no other address", () => {
+	for (const address of METADATA_IPV6) assert.equal(isMetadataIpv6(address.replace(/^\D*\[|\].*$/g, "")), true, address);
+	for (const address of ["fd00:ec2::253", "fd00:ec2:1::254", "fd00:ec2::", "fd00:ec2:0:0:0:0:254", "fd00:ec2:0:0:0:0:0:0:254", "fd00:ec2::1::254", "fd00:ec2::00254", "fd00::"]) {
+		assert.equal(isMetadataIpv6(address), false, address);
+	}
 });
 
 test("isInfrastructureName tells a service, metadata, cloud DNS or tooling name from a customer's host, a placeholder and a documentation name", () => {
@@ -102,6 +123,7 @@ test("isInfrastructureName tells a service, metadata, cloud DNS or tooling name 
 		"jen" + "kins.acme.com",
 		"grafana" + "-prod.acme.io",
 		"ci.vault" + "2.acme.com",
+		"*.google.inter" + "nal",
 	];
 	const not = [
 		"<service>.<namespace>.svc",
@@ -115,24 +137,35 @@ test("isInfrastructureName tells a service, metadata, cloud DNS or tooling name 
 		"jenkins.example.com",
 		"grafana.acme.test",
 		"jen" + "kins.io",
+		"plugins.jenkins.io",
+		"mygrafana.acme.com",
+		"vaulted.acme.co" + "rp",
 		"netsuite.internalId",
 	];
 	for (const name of infrastructure) assert.equal(isInfrastructureName(name), true, name);
 	for (const name of not) assert.equal(isInfrastructureName(name), false, name);
 });
 
-test("allowsCustomerHost allows a line of skill content that is not a YAML comment, and nothing else", () => {
+test("allowsCustomerHost allows a host in skill content that is not in a YAML comment, and nothing else", () => {
+	const yaml = "skills/a/references/s.yml";
 	for (const [file, text] of [
-		["skills/a/SKILL.md", "# A heading"],
-		["skills/a/references/s.yml", "host: x  # trailing note"],
+		["skills/a/SKILL.md", `# A heading with ${PRIVATE[1]}`],
+		[yaml, "host: x  # trailing note"],
+		[yaml, `${PRIVATE[0]} # note`],
+		[yaml, `url: http://${PRIVATE[1]}/#section`],
+		[yaml, "# a note with no host"],
 		["mcp/resources/a.md", "x"],
 		["commands/a.md", "x"],
 	]) {
 		assert.equal(allowsCustomerHost(file, text), true, `${file}: ${text}`);
 	}
 	for (const [file, text] of [
-		["skills/a/references/s.yml", "# a note"],
-		["skills/a/references/s.YAML", "    # an indented note"],
+		[yaml, `# ${PRIVATE[1]}`],
+		["skills/a/references/s.YAML", `    # ${PRIVATE[7]}`],
+		[yaml, `type: string  # our box ${PRIVATE[2]}`],
+		["mcp/a.yaml", `x: y\t# ${PRIVATE[5].toUpperCase()}`],
+		// A quoted ` #` reads as a comment: an accepted false alarm on the strict side.
+		[yaml, `example: "Server #1 at ${PRIVATE[6]}"`],
 		["scripts/a.mjs", "x"],
 		[".github/workflows/a.yml", "x"],
 		["README.md", "x"],
@@ -219,7 +252,8 @@ test("scanDiff lists every hit at its file and line and counts the added lines",
  * commit that applies `after` (path → text, or null to delete). Returns its path.
  */
 function repoWithChange(before, after) {
-	const dir = mkdtempSync(join(tmpdir(), "check-added-lines-test-"));
+	// The script runs main() only when argv[1] is its own resolved path, so the folder must not sit behind a symlink.
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "check-added-lines-test-")));
 	const git = (...args) => execFileSync("git", ["-C", dir, ...args], { stdio: "ignore" });
 	const commit = () => git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "x");
 	const write = (files) => {
@@ -260,15 +294,15 @@ test("the script exits 0 on a clean change, reading only added lines and not a m
 });
 
 test("the script exits 1 on a token, a machine path or an infrastructure host, warns on an e-mail and a hex id, and never prints the text", () => {
-	const lines = ["ok", FAILING.token[0], FAILING["machine-path"][0], FAILING.host[2], WARNING.email[0], WARNING["hex-id"][0]];
+	const lines = ["ok", FAILING.token[0], FAILING["machine-path"][0], FAILING.host[2], WARNING.email[0], WARNING["hex-id"][0], INFRASTRUCTURE_PRIVATE[8], METADATA_IPV6[1]];
 	const r = runOnChange({ "skills/a/SKILL.md": "ok\n" }, { "skills/a/SKILL.md": `${lines.join("\n")}\n` });
 	assert.equal(r.status, 1);
 	assert.match(r.stderr, /^FAIL token skills\/a\/SKILL\.md:2$/m);
 	assert.match(r.stderr, /^FAIL machine-path skills\/a\/SKILL\.md:3$/m);
-	assert.match(r.stderr, /^FAIL host skills\/a\/SKILL\.md:4$/m);
+	for (const line of [4, 7, 8]) assert.match(r.stderr, new RegExp(`^FAIL host skills/a/SKILL\\.md:${line}$`, "m"));
 	assert.match(r.stdout, /^WARN email skills\/a\/SKILL\.md:5$/m);
 	assert.match(r.stdout, /^WARN hex-id skills\/a\/SKILL\.md:6$/m);
-	assert.match(r.stderr, /^added=5 token=1 machine-path=1 host=1 private-host=0 email=1 hex-id=1$/m);
+	assert.match(r.stderr, /^added=7 token=1 machine-path=1 host=3 private-host=0 email=1 hex-id=1$/m);
 	assert.match(r.stdout, /^::error file=skills\/a\/SKILL\.md,line=2,title=Added-line scan \(token\)::This added line looks like a credential/m);
 	assert.match(r.stdout, /^::warning file=skills\/a\/SKILL\.md,line=6,title=Added-line scan \(hex-id\)::/m);
 	for (const text of lines.slice(1)) assert.ok(!`${r.stdout}${r.stderr}`.includes(text), "a matched value was printed");
@@ -290,19 +324,21 @@ test("the script exits 0 when the change only warns, on-prem hosts in skill cont
 	for (const text of PRIVATE) assert.ok(!r.stdout.includes(text), "a matched value was printed");
 });
 
-test("the script exits 1 on a private host outside skill content or in a YAML comment line", () => {
+test("the script exits 1 on a private host, in either case, outside skill content or in a YAML comment", () => {
 	const r = runOnChange(
 		{ "x.md": "x\n" },
 		{
-			"skills/a/references/s.yml": `host: ${PRIVATE[2]}\n# ${PRIVATE[3]}\n`,
-			"scripts/a.mjs": `// ${PRIVATE[4]}\n`,
+			"skills/a/references/s.yml": `host: ${PRIVATE[2]}\n# ${PRIVATE[3]}\ntype: string  # our box ${PRIVATE[4]}\nport: 1521 # ${PRIVATE[7]}\nurl: ${PRIVATE[4]} # note\n`,
+			"scripts/a.mjs": `// ${PRIVATE[4]}\n// ${PRIVATE[8]}\n`,
 			".github/workflows/w.yml": `# ${PRIVATE[5]}\n`,
 			"README.md": `${PRIVATE[6]}\n`,
 		},
 	);
 	assert.equal(r.status, 1);
 	assert.match(r.stdout, /^WARN private-host skills\/a\/references\/s\.yml:1$/m);
-	for (const where of ["skills/a/references/s.yml:2", "scripts/a.mjs:1", ".github/workflows/w.yml:1", "README.md:1"]) {
+	assert.match(r.stdout, /^WARN private-host skills\/a\/references\/s\.yml:5$/m);
+	const failing = ["skills/a/references/s.yml:2", "skills/a/references/s.yml:3", "skills/a/references/s.yml:4", "scripts/a.mjs:1", "scripts/a.mjs:2"];
+	for (const where of [...failing, ".github/workflows/w.yml:1", "README.md:1"]) {
 		assert.match(r.stderr, new RegExp(`^FAIL private-host ${where.replaceAll(".", "\\.")}$`, "m"));
 	}
 	assert.match(r.stdout, /^::error file=scripts\/a\.mjs,line=1,title=Added-line scan \(private-host\)::.*where no customer example belongs/m);

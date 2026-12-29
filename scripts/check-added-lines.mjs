@@ -11,9 +11,10 @@
  *    instance-metadata address or name, a cloud provider's internal DNS name, a host named after a
  *    tooling product), which is ours or a cloud's wherever it is written;
  *  - `private-host` (a private IPv4 address in 10/8, 172.16/12 or 192.168/16, or a name ending in local,
- *    corp or internal) is what a customer's on-prem system is called, so it only warns on a line of skill
- *    content: under skills/, mcp/ or commands/, and not a YAML comment line. It fails anywhere else
- *    (scripts, workflows, the repository's own files), where no customer example belongs;
+ *    corp or internal, in any case) is what a customer's on-prem system is called, so it only warns on a
+ *    line of skill content: under skills/, mcp/ or commands/, and not in a YAML comment. It fails anywhere
+ *    else (scripts, workflows, the repository's own files), where no customer example belongs. A line
+ *    that names an infrastructure host is reported as `host` only;
  *  - `email` (an address outside example.com) and `hex-id` (a whole-word 24-hex id, the shape of a
  *    record id) only warn: most are placeholders, so a reviewer reads them.
  * It prints the pattern, file and line of each hit and never the text that matched, since its output
@@ -43,50 +44,71 @@ const PLACEHOLDER_WORDS = new Set([
 	"your-app", "app-name",
 ]);
 const DOCUMENTATION_TLDS = new Set(["example", "invalid", "test", "localhost"]);
-const METADATA_NAMES = [["metadata", "google", "internal"], ["metadata", "goog"]];
+const PRIVATE_TLDS = new Set(["internal", "corp", "local"]);
 const TOOL_LABEL = /(?:^|-)(?:jenkins|splunk|grafana|argocd|argo-cd|vault|kibana|sonarqube|prometheus|alertmanager)\d*(?:-|$)/;
+const IPV6_FD00 = /(?<![0-9a-f:])fd00:[0-9a-f:]+/gi;
+const METADATA_IPV6_GROUPS = [0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254];
+const PRIVATE_HOST = /\.(?:internal|corp|local)(?:[^A-Za-z0-9.-]|$)|(?:^|[^0-9.])(?:10\.[0-9]+|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.[0-9]+\.[0-9]+/i;
+const YAML_COMMENT = /(?:^|[ \t])#/;
 
 const isPlaceholder = (label) => /^[*<{$]/.test(label) || PLACEHOLDER_WORDS.has(label);
 const realLabels = (labels) => labels.some((label) => !isPlaceholder(label));
 
 /**
  * Whether a dot-separated name is infrastructure, ours or a cloud's, by its shape alone: a cloud metadata
- * name, a Kubernetes service name (`<name>.<namespace>.svc`, alone or followed by the cluster domain), a
- * cloud provider's internal DNS name (ending in ec2 or compute and then internal, or `<vm>.c.<project>`
- * and then internal), or a host with a tooling product's name as a label below its domain. A name whose
- * own labels are all placeholders is a pattern,
- * not a host, and a name under example.com, example.org, example.net or a documentation top-level name
- * (example, invalid, test, localhost) is never infrastructure.
+ * name or any name under google and internal, a Kubernetes service name (`<name>.<namespace>.svc`, alone or
+ * followed by the cluster domain), a cloud provider's internal DNS name (ending in ec2 or compute and then
+ * internal, or `<vm>.c.<project>` and then internal), or a host with a tooling product's name as a label
+ * below its domain, or as any label of a name ending in internal, corp or local. A service or cloud DNS name
+ * whose own labels are all placeholders is a pattern, not a host, and a name under example.com, example.org,
+ * example.net or a documentation top-level name (example, invalid, test, localhost) is never infrastructure.
  */
 export function isInfrastructureName(name) {
 	const labels = name.toLowerCase().split(".");
 	const n = labels.length;
 	const at = (i) => labels[n - 1 - i];
 	if (DOCUMENTATION_TLDS.has(at(0)) || (at(1) === "example" && ["com", "org", "net"].includes(at(0)))) return false;
-	if (METADATA_NAMES.some((known) => known.join() === labels.join())) return true;
+	if ((at(0) === "goog" && at(1) === "metadata" && n === 2) || (at(0) === "internal" && at(1) === "google")) return true;
 	const clusterLocal = at(0) === "local" && at(1) === "cluster";
 	const svcAt = clusterLocal ? n - 3 : n - 1;
 	if (labels[svcAt] === "svc" && (clusterLocal || svcAt >= 2)) return realLabels(labels.slice(0, svcAt));
 	if (clusterLocal) return realLabels(labels.slice(0, n - 2));
 	if (at(0) === "internal" && n >= 3 && (at(1) === "ec2" || at(1) === "compute")) return realLabels(labels.slice(0, n - 2));
 	if (at(0) === "internal" && n >= 4 && at(2) === "c") return realLabels([...labels.slice(0, n - 3), at(1)]);
-	return labels.slice(0, -2).some((label) => TOOL_LABEL.test(label));
+	const belowDomain = PRIVATE_TLDS.has(at(0)) ? labels.slice(0, -1) : labels.slice(0, -2);
+	return belowDomain.some((label) => TOOL_LABEL.test(label));
+}
+
+/** Whether an IPv6 address is the EC2 instance-metadata address, in any spelling: compressed, expanded or zero-padded. */
+export function isMetadataIpv6(address) {
+	const [head, tail, extra] = address.toLowerCase().split("::");
+	if (extra !== undefined) return false;
+	const left = head.split(":");
+	const right = tail ? tail.split(":") : [];
+	const zeros = tail === undefined ? 0 : 8 - left.length - right.length;
+	if (tail === undefined ? left.length !== 8 : zeros < 1) return false;
+	const groups = [...left, ...Array(zeros).fill("0"), ...right];
+	return groups.every((group, i) => /^[0-9a-f]{1,4}$/.test(group) && Number.parseInt(group, 16) === METADATA_IPV6_GROUPS[i]);
 }
 
 /**
- * Whether a private-network host on this added line can be a customer's on-prem example: a line of skill
- * content (skills/, mcp/, commands/) that is not a YAML comment. A YAML comment is a note, not an example.
+ * Whether the private-network hosts on this added line can be a customer's on-prem examples: the line is skill
+ * content (skills/, mcp/, commands/) and, in a YAML file, holds none after a whitespace-then-`#` comment
+ * marker. A YAML comment is a note, not an example. A ` #` inside a quoted value reads as a comment too, which
+ * only makes the check stricter.
  */
 export function allowsCustomerHost(file, text) {
-	return /^(?:skills|mcp|commands)\//.test(file) && !(/\.ya?ml$/i.test(file) && /^\s*#/.test(text));
+	if (!/^(?:skills|mcp|commands)\//.test(file)) return false;
+	const comment = /\.ya?ml$/i.test(file) ? YAML_COMMENT.exec(text) : null;
+	return !comment || !PRIVATE_HOST.test(text.slice(comment.index));
 }
 
 const always = () => "error";
 const warnOnly = () => "warning";
 const DOCUMENTATION_HOSTS = "a documentation range (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) or an .example name";
 
-// Each regex is written so that its own source line matches none of the patterns (hence `github[_]pat_`
-// and `25[4]`): this file's lines are scanned like any other added line.
+// Each regex is written so that its own source line matches none of the patterns (hence `github[_]pat_`):
+// this file's lines are scanned like any other added line.
 // `level(file, text)` is "error" for a hit that fails the check and "warning" for one that only warns.
 export const PATTERNS = [
 	{
@@ -105,7 +127,8 @@ export const PATTERNS = [
 		name: "host",
 		level: always,
 		test: (text) =>
-			/\.celigo\.(?:net|io)(?:[^A-Za-z0-9-]|$)|(?<![0-9.])(?:169\.254\.(?:169\.254|170\.2)|100\.100\.100\.200)(?![0-9]|\.[0-9])|(?<![0-9a-f:])fd00:ec2::25[4](?![0-9a-f:])/i.test(text) ||
+			/\.celigo\.(?:net|io)(?:[^A-Za-z0-9-]|$)|(?<![0-9.])(?:169\.254\.(?:169\.254|170\.2)|100\.100\.100\.200)(?![0-9]|\.[0-9])/i.test(text) ||
+			[...text.matchAll(IPV6_FD00)].some((m) => isMetadataIpv6(m[0])) ||
 			[...text.matchAll(DOTTED_NAME)].some((m) => isInfrastructureName(m[0])),
 		message: {
 			error:
@@ -115,7 +138,7 @@ export const PATTERNS = [
 	{
 		name: "private-host",
 		level: (file, text) => (allowsCustomerHost(file, text) ? "warning" : "error"),
-		test: (text) => /\.(?:internal|corp|local)(?:[^A-Za-z0-9.-]|$)|(?:^|[^0-9.])(?:10\.[0-9]+|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.[0-9]+\.[0-9]+/.test(text),
+		test: (text) => PRIVATE_HOST.test(text),
 		message: {
 			warning: `This added line names a private-network host (a private IPv4 address, or a name ending in local, corp or internal), allowed in skill content as a customer's on-prem example. Check that it is invented, not copied from an account; ${DOCUMENTATION_HOSTS} is better still.`,
 			error: `This added line names a private-network host (a private IPv4 address, or a name ending in local, corp or internal) outside skill content or in a YAML comment, where no customer example belongs. Use ${DOCUMENTATION_HOSTS}.`,
@@ -203,9 +226,13 @@ export function addedLines(diff) {
 	return added;
 }
 
-/** The names of the patterns one line matches, in the order of PATTERNS. */
+/**
+ * The names of the patterns one line matches, in the order of PATTERNS. A line that names an infrastructure
+ * host is not also read as a customer's private-network example: ours decides first.
+ */
 export function matchingPatterns(text) {
-	return PATTERNS.filter((pattern) => pattern.test(text)).map((pattern) => pattern.name);
+	const names = PATTERNS.filter((pattern) => pattern.test(text)).map((pattern) => pattern.name);
+	return names.includes("host") ? names.filter((name) => name !== "private-host") : names;
 }
 
 const byName = new Map(PATTERNS.map((pattern) => [pattern.name, pattern]));
