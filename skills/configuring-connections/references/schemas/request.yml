@@ -260,7 +260,7 @@ Request:
         Reference to a Celigo on-premise Agent. Types that run on an agent (filesystem, jdbc
         agent/activedirectory, Oracle rdbms, and on-premise mongodb) need one binding — this
         agent, or an agent group through `_agentGroupId`; either satisfies the requirement
-        (live-verified for filesystem, jdbc `agent` and `activedirectory`, and Oracle: with
+        (for filesystem, jdbc `agent` and `activedirectory`, and Oracle: with
         neither id the POST answers 422 `agent_mode_only`; with `_agentGroupId` alone it does not).
         The agent establishes a secure tunnel between the on-premise environment and
         integrator.io. The connection form writes one of the two ids and omits the other; a
@@ -280,7 +280,7 @@ Request:
         platform implements), so one host failing does not stop the flow. On an
         account whose license does not include agent groups, sending it fails with
         422 `agent_groups_subscription_required` — "Your license does not support
-        the agent groups feature." (live-verified); an id that names no group adds
+        the agent groups feature."; an id that names no group adds
         422 `invalid_ref` on `_agentGroupId` to the same response.
       examples: ["6650a1b2c3d4e5f60718293a"]
     _borrowConcurrencyFromConnectionId:
@@ -366,7 +366,7 @@ Request:
           List only the credential and tenant fields that differ per end user, never a path the
           account owns: `type`, `_agentId`, `_agentGroupId`, `wrapper._stackId`, or any `<adaptor>._iClientId`
           (e.g. `http._iClientId`) fails the save with 422
-          `mcp_end_user_provided_field_not_allowed` (live-verified for `_agentGroupId`:
+          `mcp_end_user_provided_field_not_allowed` (for `_agentGroupId`:
           "_agentGroupId is managed by the account owner and cannot be requested from an end user.").
         - |-
           This is the only MCP end-user field writable through `/v1/connections`; the child

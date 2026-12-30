@@ -11,12 +11,11 @@ JDBC:
     - |-
       The agent and activedirectory types require a real on-premise binding — a connection-level
       _agentId, or an agent group through _agentGroupId (one of the two, never both; the agent-mode
-      check accepts either — live-verified for both agent and activedirectory: a POST carrying only
+      check accepts either, for both agent and activedirectory: a POST carrying only
       _agentGroupId is not answered with agent_mode_only): with neither, the POST fails with 422 "The JDBC
       connection requires Agent. Expected field: _agentId to be present in the connection doc." A
       placeholder cannot be created without one, so the user should install a Celigo Agent first.
-      Other types commonly run on an agent too, but only these two are validator-enforced (live-verified
-      celigo-labs-2 2026-06-11).
+      Other types commonly run on an agent too, but only these two are validator-enforced.
     - |-
       For a NetSuite Analytics Warehouse (NSAW) connection write type oracle:thin with authType wallet,
       never customjdbc in its place. A wallet connection cannot be created with a placeholder wallet:

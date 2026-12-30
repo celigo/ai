@@ -52,35 +52,33 @@ MockOutput:
     `POST /v1/exports/preview` reads the `mockOutput` in its request body, not the saved one. A
     body mock of `{}` was refused with 422 `invalid_canonical_form` on an HTTP export not in file
     mode, and on an HTTP export in file mode (`http.type: file`) and an FTP export that both have
-    `file.type: csv`, `file.output: records` and no `sampleData` (live, four runs, three on the
-    file-mode HTTP export, 2026-12-08 and 2026-12-09), and with no `sampleData` on an FTP export
-    with csv and `file.output` set to `metadata` or omitted or with `file.type: json` (live, two
-    runs, 2026-12-08); and with 400 `invalid_request` on an AS2 export, a webhook listener and a
-    Data loader export with no `sampleData` (live, four runs, 2026-12-08 and 2026-12-09). On the
+    `file.type: csv`, `file.output: records` and no `sampleData`, and with no `sampleData` on an
+    FTP export with csv and `file.output` set to `metadata` or omitted or with `file.type: json`;
+    and with 400 `invalid_request` on an AS2 export, a webhook listener and a
+    Data loader export with no `sampleData`. On the
     HTTP export not in file mode, and on the file-mode HTTP and FTP exports with csv,
     `file.output: records` and no `sampleData`, `[]` or `false` was refused with 422
     `invalid_field`, while a mock of one or two `record` items in `page_of_records` (as an export
     read back with GET can carry) answered from the mock in a lone `parse` stage holding its first
-    record, without calling the source (live, 2026-12-09). On the HTTP export not in file mode,
+    record, without calling the source. On the HTTP export not in file mode,
     that answer held only the first record of a
     three-record mock too (with `test.limit: 4`, with no `test` object and with `type: test`), and
     the `transform`, output `filter` and `preSavePage` hook the body also carried were not run on
-    it (live, 2026-12-09); on the FTP export of the three, only the first of a two-record mock,
-    with no `test` object and with `test.limit: 20` (live, 2026-12-08); on the file-mode HTTP
+    it; on the FTP export of the three, only the first of a two-record mock,
+    with no `test` object and with `test.limit: 20`; on the file-mode HTTP
     export, whether they run on it is not documented, nor, with `file.output` set to `metadata` or
     omitted, how the preview handles a body mock. With no `sampleData`, `{"page_of_records": []}`
     was answered from the mock, with empty `data` and an empty `parse` stage, on an FTP export
     with csv (`file.output` set to `records`, `metadata` or omitted) or json, an HTTP export not
-    in file mode, an AS2 export, a webhook listener and a Data loader export (live, two runs,
-    2026-12-08), and on an HTTP export in file mode with csv and `file.output: records` (live, one
-    run, 2026-12-08). `POST /v1/exports` refused a `mockOutput` of `{}` or
+    in file mode, an AS2 export, a webhook listener and a Data loader export, and on an HTTP
+    export in file mode with csv and `file.output: records`. `POST /v1/exports` refused a
+    `mockOutput` of `{}` or
     `{"page_of_records": []}` with 422 `invalid_canonical_form` for an FTP export with csv, an
-    HTTP export not in file mode and an HTTP export in file mode with csv (live, two runs,
-    2026-12-08).
+    HTTP export not in file mode and an HTTP export in file mode with csv.
 
     Remove `mockOutput` from the body to preview live records. On an HTTP export not in file mode,
     a `mockOutput` of `null` or `""` counts as none: the preview read the source, with the
-    `request`, `raw` and `parse` stages of a live read (live, 2026-12-09). Whether a non-empty
+    `request`, `raw` and `parse` stages of a live read. Whether a non-empty
     `sampleData` must go too, and how it is parsed, is in `sampleData` and in the preview's
     request body.
 
@@ -90,7 +88,7 @@ MockOutput:
     not the shape stored here. Mock output can be populated automatically from preview data
     (the parsed response, before `transform` / `filter`) or entered manually.
 
-    In a flow test run of an HTTP export with a saved mock (live probe, 2026-10-21), the export
+    In a flow test run of an HTTP export with a saved mock, the export
     still listed `request` and `response` stages: `request` held the request it composes, and
     `response`, like the test run's request log (which recorded it as a 200), held the mock under
     the source's URL. Read those stages as the substituted mock, not as a live call.
@@ -113,10 +111,10 @@ MockOutput:
     - |-
       On a `type: delta` export with Transformation 2.0 rules, a flow test run that replays a
       saved mockOutput returned every record with `missing_delta_startDate` at the
-      `transformTwoDotZero` stage, and the steps after the export did not run (live,
-      2026-12-18: NetSuite saved-search exports, a Salesforce SOQL export and a database
+      `transformTwoDotZero` stage, and the steps after the export did not run, on
+      NetSuite saved-search exports, a Salesforce SOQL export and a database
       export on Snowflake, with or without `delta.startDate`; an HTTP export and a NetSuite
-      REST export passed). It is a known issue of the platform, so change neither the mock's
+      REST export passed. It is a known issue of the platform, so change neither the mock's
       records nor `startDate` to clear it. See the description of `delta`.
     - |-
       What a `PUT /v1/exports/{_id}` that carries a mock refuses and with which code, what

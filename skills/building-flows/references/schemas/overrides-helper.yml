@@ -10,7 +10,7 @@ OverridesHelper:
     its ID and lists the selected property names.
   x-celigo-ai-guidance:
     - |-
-      The selection is not enforced on an instance's `overrides`. Verified live 2026-11-11:
+      The selection is not enforced on an instance's `overrides`:
       an abstract flow whose selection listed only `preSavePage` for a lookup step accepted an
       instance whose `overrides.exports[]` entry for that step set `hooks.postResponseMap`
       (201), and a run of that instance executed the instance's script.

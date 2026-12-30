@@ -28,7 +28,7 @@ Overrides:
     - |-
       A step entry's `_connectionId` wins over the pair for that step. `_id` (the step's own
       export or import id) is optional beside `_connectionId` — an `exports[]` entry carrying
-      only `_abstractId` and `_connectionId` ran the call (200, live-verified 2026-11-07) —
+      only `_abstractId` and `_connectionId` ran the call (200) —
       but an entry with `_id` and no `_connectionId` pins the step to its authored
       connection, so a pair that remaps that connection skips it.
     - |-

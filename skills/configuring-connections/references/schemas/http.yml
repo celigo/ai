@@ -425,7 +425,7 @@ HTTP:
             whose request gets this status (401 when unset) fails that step with error code
             `401`, whatever the status was (the message carries it, e.g. `{"status":403}`), and
             takes the connection offline (see `offline`); a 403 or 500 while this is unset fails
-            the step and leaves the connection online (live-verified 2026-10-25).
+            the step and leaves the connection online.
           examples:
             - 401
         failPath:

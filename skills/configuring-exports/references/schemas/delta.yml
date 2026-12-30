@@ -26,7 +26,7 @@ Delta:
     `export.endDate`, leaves its checkpoint at that value also when it exported nothing.
 
     The error `missing_delta_startDate` ("Start date is missing for the delta export", source
-    `internal`) was seen in two places (live, 2026-12-18), in neither of them decided by
+    `internal`) appears in two places, in neither of them decided by
     `startDate`. In a flow test run that replays the export's saved `mockOutput`, every record
     of a delta export with Transformation 2.0 rules carried it at the `transformTwoDotZero`
     stage and the steps after the export did not run: on NetSuite saved-search exports
@@ -112,16 +112,16 @@ Delta:
             one whose HTTP export failed on a later page request left the checkpoint where it was
           - ``lagOffset`` delays every window by its value, for a source that shows changes late
     - |-
-      Verified live (2026-11-20, an HTTP delta export whose second page request was answered
-      with HTTP 500 after the first page had exported a record): the export job and the flow
+      When an HTTP delta export's second page request was answered with HTTP 500 after the
+      first page had exported a record, the export job and the flow
       job ended `failed` and `GET /v1/flows/{_id}/lastExportDateTime` was unchanged; the next
       run sent the same {{lastExportDateTime}} as the failed run and, completing, moved the
       checkpoint to its own start. The same failure on a flow's first run left the checkpoint
       `null`, and the next run sent `startDate` again. On a run given `export.startDate` /
       `export.endDate` it left the checkpoint where it was, not at `endDate`.
     - |-
-      Verified live (2026-12-04 and 2026-12-10, HTTP source exports in flows of one to four sources, run with
-      `POST /v1/flows/{_id}/run`): every source of a run was given the same
+      For HTTP source exports in flows of one to four sources, run with
+      `POST /v1/flows/{_id}/run`, every source of a run was given the same
       {{currentExportDateTime}}, and each kept its own checkpoint. A delta export's first run in a
       flow sent `startDate` (with none, that run's own start), also when the export was added
       after the flow had run. That first run left the export's checkpoint at its start whether or
@@ -311,8 +311,8 @@ Delta:
         window and is never exported (before a checkpoint only `{{currentExportDateTime}}` moves).
       x-celigo-ai-guidance:
         - |-
-          Verified live (2026-10-23, an HTTP delta export run twice with `lagOffset` 3600000 and
-          then twice with -3600000): each run's `{{currentExportDateTime}}` was its start minus
+          On an HTTP delta export run twice with `lagOffset` 3600000 and
+          then twice with -3600000, each run's `{{currentExportDateTime}}` was its start minus
           `lagOffset`; the next run's `{{lastExportDateTime}}` was the previous run's start minus
           `lagOffset`, which equals the previous `{{currentExportDateTime}}` while the value is
           unchanged; the first successful run's `{{lastExportDateTime}}` was `startDate` unshifted,
@@ -320,8 +320,8 @@ Delta:
           the run, and the switch from 3600000 moved the next window's start two hours past the
           previous `{{currentExportDateTime}}`, skipping that span.
         - |-
-          Verified live (2026-12-04, HTTP delta exports with `lagOffset` 3600000, each the only
-          source of its flow, runs given no dates): after each completed run
+          On HTTP delta exports with `lagOffset` 3600000, each the only
+          source of its flow, in runs given no dates, after each completed run
           `GET /v1/flows/{_id}/lastExportDateTime` returned that run's start time, not
           `{{currentExportDateTime}}`, and the next run's `{{lastExportDateTime}}` was that value
           minus `lagOffset`. A first run that exported nothing left the same: the checkpoint at
@@ -385,7 +385,7 @@ Delta:
           runs from the export's own checkpoint. Written instead as a fixed date in the request
           of an export with no ``type``, it is sent again on every run: such an HTTP export sent
           its date unchanged on three consecutive runs, and each run exported the same record
-          again (verified live 2026-12-04).
+          again.
       examples:
         - "2024-01-01T00:00:00.000Z"
         - '2026-05-14T00:00:00.000Z'

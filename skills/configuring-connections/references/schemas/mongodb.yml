@@ -26,7 +26,7 @@ MongoDB:
   x-celigo-ui-override: >-
     host, username, and password are required by the connection form (and the API). database is
     intentionally optional — the form does not require it and the API accepts a connection without
-    it (live-verified). Encoded to mirror the form so builders produce connectable configurations.
+    it. Encoded to mirror the form so builders produce connectable configurations.
   required:
     - host
     - username

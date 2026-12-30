@@ -11,7 +11,7 @@ Salesforce:
     - sandbox
   x-celigo-ui-override: >-
     oauth2FlowType and sandbox are required by the connection form (the API itself accepts a
-    connection without either — both were live-verified to POST 201 when omitted, defaulting to
+    connection without either — a POST that omits them answers 201, defaulting to
     refreshToken and false). The jwtBearerToken flow additionally requires username (see the
     if/then below). The refreshToken flow does not require refreshToken here — it is obtained via
     the OAuth authorization flow, not entered in the form. Encoded to mirror the form so builders

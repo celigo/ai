@@ -3086,7 +3086,7 @@ IClientBase:
               if it is unencrypted, sending certificatePassword is rejected.
             - |-
               The save does not check that the PEM is a usable credential — a placeholder PEM
-              carrying a certificate block and a private-key block saves (live-verified 201).
+              carrying a certificate block and a private-key block saves (201).
               Enter the real PEM in the iClient editor before testing a connection that uses
               the iClient.
         certificatePassword:

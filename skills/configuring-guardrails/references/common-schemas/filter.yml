@@ -153,8 +153,7 @@ Filter:
             matches `PAID` and `[a-z]` matches capital letters. An inline flag such as `(?i)`
             makes the pattern invalid. The filter still saves, but in a run every record fails
             with `FILTER_EVALUATION_FAILED` ("Invalid regular expression: /(?i)…/gi: Invalid
-            group"), and `POST /v1/processors/filter` refuses the call with 422 (live-verified
-            2026-10-22).
+            group"), and `POST /v1/processors/filter` refuses the call with 422.
 
             **Logical Operators**
             - `"and"`: All conditions must be true

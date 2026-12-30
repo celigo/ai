@@ -51,8 +51,8 @@ Http:
       expression, and inside `{{#with record}}…{{/with}}` with the field read by name.
       Each template is judged alone — a recognized reference in the URI did not serve a
       header value, nor the reverse, and on a composite import the UPDATE URI did not
-      serve the CREATE URI, nor the reverse. Live-verified 2026-12-05 with one-record
-      sends through an HTTP import, import previews and a real flow run; `rows` on a
+      serve the CREATE URI, nor the reverse. This holds for one-record
+      sends through an HTTP import, in import previews and in a real flow run; `rows` on a
       grouped record, `batch_of_records` under a `batchSize` of 2 and the composite
       import were read in import previews alone.
     - |-
@@ -66,8 +66,8 @@ Http:
       inside a helper), and in the body it rendered empty. On an import of records `data`
       is the list, and for a single object record `{{data.0.<field>}}`,
       `{{data.<field>}}` and the bare field all rendered in the URI and the body.
-      Live-verified 2026-12-05: the upload with one-file sends and a real flow run, the
-      import of records with import previews.
+      This holds for the upload in one-file sends and a real flow run, and for the
+      import of records in import previews.
   properties:
     sendPostMappedData:
       type: boolean
@@ -77,8 +77,8 @@ Http:
       x-celigo-ai-guidance:
         - |-
           Leave this ``true`` (the default) on an import that sends its record: ``false`` does
-          not send the record as it was before mapping. Live-verified 2026-11-13 on HTTP imports
-          under Mapper 2.0 and Mapper 1.0: with no ``body`` template, ``false`` sent an empty
+          not send the record as it was before mapping. On HTTP imports
+          under Mapper 2.0 and Mapper 1.0, with no ``body`` template, ``false`` sent an empty
           request body with a mapping and without one; with a ``body`` template the request was
           the same under ``true`` and ``false``.
     isRest:
@@ -91,8 +91,8 @@ Http:
         Intended to make handlebars expressions that reference a missing field raise an error instead of rendering an empty string. In live runs on an HTTP import it does not have that effect on `http.body` templates or mapping expressions — an undefined path still renders empty and the record succeeds with the flag true — and `relativeURI` / `headers[].value` templates never render an undefined path empty regardless of this flag: on a single-operation import the record fails, and on a composite UPDATE/CREATE import a record whose `relativeURI` cannot be rendered is dropped with no error stored (a known issue, see `relativeURI`). Not a safeguard against a wrong template root or a misspelled path.
       x-celigo-ai-guidance:
         - |-
-          Do not rely on this flag to catch a mis-rooted or misspelled path. Live-verified
-          2026-09-24 on an HTTP import in real flow runs with the flag ``true``: an undefined
+          Do not rely on this flag to catch a mis-rooted or misspelled path. On an HTTP
+          import in real flow runs with the flag ``true``, an undefined
           ``{{record.<field>}}`` in ``http.body`` and an undefined ``{{<field>}}`` in a mapping
           expression both rendered empty and the record succeeded — the same outcome as with
           the flag ``false`` or unset. Relative URI and header templates never render an
@@ -127,8 +127,8 @@ Http:
           The value selects the editor and changes one thing in a GraphQL request: under
           `graph_ql` and `assistant_graphql`, a `variables` member stored as a JSON string is
           parsed and sent as an object, while under `http` it is sent as the string; an object
-          `variables` goes out unchanged under `graph_ql` and `http`. Live-verified 2026-10-22 with import
-          previews against an echo endpoint: a string `variables` under `graph_ql`,
+          `variables` goes out unchanged under `graph_ql` and `http`. This holds in import
+          previews, for a string `variables` under `graph_ql`,
           `assistant_graphql` and `http`, and an object `variables` under `graph_ql` and `http`.
         - |-
           Each `http.body[]` entry stays a template STRING — a
@@ -142,7 +142,7 @@ Http:
           `{{record.x}}`, or a triple-brace `jsonEncode`, fails a record whose value holds a quote
           with 422 `invalid_json` before the request is sent. An object or array there is
           `{{jsonSerialize record.x}}`, also with double braces; `{{{jsonSerialize record.x}}}`
-          fails the same way (live-verified 2026-10-22).
+          fails the same way.
         - |-
           Create GraphQL imports on a `graph_ql` connection (or a connector connection bound to its
           GraphQL API): that setup offers the Form view toggle between the GraphQL editor and the
@@ -262,7 +262,6 @@ Http:
           Endpoint discovery through the published operations: `GET /v1/httpconnectors/{_id}`,
           `…/{_id}/httpconnectorresources`, `…/{_id}/{_httpConnectorResourceId}/httpconnectorendpoints`,
           and `…/{_id}/{_httpConnectorResourceId}/{_id}` for an endpoint's `method` and `relativeURI`.
-          Verified against the live API 2026-12-05.
     blobFormat:
       type: string
       enum:
@@ -455,9 +454,9 @@ Http:
           import preview for a field it lacks (`handlebars_template_parse_error`).
           On a single-operation import it reports a field the record lacks
           (`handlebars_template_parse_error`) and answers a path the record's
-          shape lacks with the input record alone. Live-verified 2026-12-05 in
+          shape lacks with the input record alone. This holds in
           real flow runs, import previews and flow step previews of an HTTP
-          import; not watched on other import types.
+          import.
         - |-
           A run renders a URI without `record` when it does not recognize the
           reference in its own text — a `record` read beside a brace in a quoted
@@ -489,7 +488,7 @@ Http:
           endpoint has the entry's ``method``, so an update that moves an
           entry to the path of another endpoint with that method and sends
           the saved pointers back leaves the import linked to the previous
-          endpoint (verified 2026-12-05 on create and on PUT). Keep each
+          endpoint (on create and on PUT). Keep each
           entry equal to the endpoint the pointers name so the pointer and
           the request agree; ``_httpConnectorEndpointIds`` says when the
           platform links an import on its own. Get the URI shape right.
@@ -634,7 +633,7 @@ Http:
           array element (``{{#each data}}{{#each this}}…{{/each}}{{/each}}``). An object record
           that carries its own ``rows`` field is still ``record`` — ``{{#each record.rows}}``.
           Here an undefined path renders empty — and ``strictHandlebarEvaluation: true`` does
-          not change that (live-verified 2026-09-24 in real flow runs: an undefined
+          not change that (in real flow runs, an undefined
           ``{{record.<field>}}`` in the body rendered empty and the record succeeded); in
           ``relativeURI`` and ``headers[].value`` templates an undefined path never renders
           empty — a wrong root there is a runtime failure, not a blank (on a composite
@@ -708,7 +707,7 @@ Http:
 
           Wrap an envelope (header, version, marketplace, etc.) around
           a serialized batch.  The template root depends ONLY on
-          ``batchSize`` (live-verified 2026-09-10): with ``batchSize`` 1
+          ``batchSize``: with ``batchSize`` 1
           (the default) the root carries ``record`` (an object record —
           or an object child fanned out by ``oneToMany``) or ``rows``
           (a grouped/array record, including a fanned-out child that is
@@ -783,7 +782,7 @@ Http:
           - The file part is ``"type": "attachment"`` with
             ``"value": "{{blob}}"`` — ``{{blob}}`` / ``{{{blob}}}`` are the
             only documented values for an attachment part. Import saves do
-            NOT validate this (live-verified: a wrong value saves cleanly),
+            NOT validate this (a wrong value saves cleanly),
             so it must be right at authoring time. One file reference per
             import.
           - The file bytes come from integrator.io storage via the
@@ -907,7 +906,7 @@ Http:
           template and does take the record's root
           (``{{{rows.[0].product_id}}}`` on a grouped record).  When an import
           moves from object records to grouped records, change the URI's path and
-          leave this field as it is.  Live-verified 2026-12-05 in real flow runs
+          leave this field as it is.  This holds in real flow runs
           and in flow step previews that send.
         - |-
           The field must be populated by an upstream step (a prior lookup node,
@@ -1018,8 +1017,8 @@ Http:
         value that starts with a record root or a row index (``$.id``,
         ``record.id``, ``data.0.id``, ``0.id``, ``rows.0.id``) is found on no
         record: with ``ignoreExisting`` every record is then sent, with
-        ``ignoreMissing`` every record is skipped.  Live-verified 2026-12-05
-        in flow step previews that send; not watched in a flow run.
+        ``ignoreMissing`` every record is skipped.  This holds
+        in flow step previews that send.
 
         **Mutually exclusive with ``ignoreLookupName``**
 
@@ -1129,7 +1128,7 @@ Http:
               For a GraphQL mutation, point it at the id only a successful call returns
               (``["data.customerCreate.customer.id"]``): a 200 that carries top-level ``errors``
               or the mutation's ``userErrors`` then fails the record with ``missing_id`` instead
-              of counting as written. Live-verified 2026-10-22 against an echo endpoint.
+              of counting as written.
           examples:
             - ["id"]                       # single-op
             - ["data.id"]                  # single-op, nested response
@@ -1207,7 +1206,7 @@ Http:
               counts as written when no rule catches it. ``failPath: ["errors"]`` fails the record
               for one error and lets two or more through; use ``["errors[0].message"]`` with
               ``errorPath: "errors[0].message"`` so the record fails with the server's message.
-              Live-verified 2026-10-22 with import runs against an echo endpoint.
+              This holds in import runs.
           examples:
             - ["error"]                    # single-op
             - ["success"]                  # single-op, same path as successPath, opposite values

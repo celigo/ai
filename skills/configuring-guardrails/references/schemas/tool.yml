@@ -30,7 +30,7 @@ Tool:
     build from it (a record whose mappings produce nothing arrives whole). `oneToMany` /
     `pathToMany` on the wrapper do not make the Tool run once per child — see `oneToMany` for
     what a wrapper saved with them does and for the ways to call a Tool once per child.
-    Live-verified 2026-12-01 on flow test runs and real flow runs.
+    This holds on flow test runs and real flow runs.
   required:
   - _toolId
   properties:

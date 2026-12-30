@@ -57,7 +57,7 @@ ResponseMapping:
       `_json` fields to the root: over a mock that holds the Tool's output
       under `_json` alone, `_json.<path>` finds its value and a root
       `<path>` finds nothing. Write a `ToolImport` step's extracts as
-      `_json.<path>`, which both read (live, 2026-11-27).
+      `_json.<path>`, which both read.
 
     An `extract` may also be a Handlebars expression. It evaluates against
     the same envelope as a plain path, so every path inside `{{ }}` starts

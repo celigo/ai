@@ -19,8 +19,8 @@ OneToMany:
     - |-
       Only imports and lookups (exports placed as page processors) fan out. On a standalone export
       (a flow's page generator) the API saves ``oneToMany`` / ``pathToMany`` and applies neither:
-      the records reach the next step unchanged and no error is raised. Live-verified 2026-09-18 on
-      a flow test run — an order record with three ``lines`` reached the import as ONE record with
+      the records reach the next step unchanged and no error is raised. In a flow test run, an
+      order record with three ``lines`` reached the import as ONE record with
       the setting on the export, and as THREE child records with the same setting on the import.
       Never propose these fields as the way to split a standalone export's records; that is
       ``hooks.preSavePage`` work (or, for a file definition, the definition's record boundary).
@@ -34,20 +34,19 @@ OneToMany:
       ``tool_input_schema_validation_failed``. On a flow test run the step's own stage data still
       lists the children, the filter's verdict for each and the mapped children, so read what the
       Tool received from the Tool's own input stage, not from the step's. This is a known issue.
-      Live-verified 2026-12-01 on flow test runs and real flow runs, and on such a step inside a
-      Tool.
+      It holds on flow test runs and real flow runs, and on such a step inside a Tool.
     - |-
       Never set ``oneToMany`` / ``pathToMany`` on a ``ToolImport``. To call a Tool once per child,
       have the flow's source emit one record per child, or call ``POST /v1/tools/{_id}/invoke``
-      once per child from an HTTP import with ``oneToMany`` over the array. Live-verified
-      2026-12-01 on real flow runs: each child reached the Tool as its own input, and the HTTP
+      once per child from an HTTP import with ``oneToMany`` over the array. In real flow runs
+      each child reached the Tool as its own input, and the HTTP
       import made no call for a record whose array is empty. The rules below do not apply to a
       ``ToolImport``.
     - |-
       Two modes, decided by the SHAPE of the record entering the step. Object record with a child
       array under a field → set ``pathToMany`` to that field. Array record (a ``groupByFields``
       export, a CSV/file group, a script that returns an array) → leave ``pathToMany`` blank; each
-      element becomes one record. Live-verified 2026-09-10 on flows, Tools, and APIs. The one
+      element becomes one record. This holds on flows, Tools, and APIs. The one
       exception is an array record whose children sit under a single element's field: its path
       starts with that element's index (``0.items``) — see ``pathToMany``.
     - |-
@@ -72,7 +71,7 @@ OneToMany:
       ``{{rows.length}}``) and ``record.*`` is undefined — ``{{record.0.<field>}}`` renders empty
       in the HTTP body and leaves its field out of a mapping, while the record still succeeds with
       no error. ``{{0.<field>}}`` resolves in a mapping expression but renders empty in the body;
-      ``{{rows.0.<field>}}`` resolves in both. Live-verified 2026-10-26 in import previews and real
+      ``{{rows.0.<field>}}`` resolves in both, in import previews and in real
       flow runs. That is what a run resolves, not which form to write: in a mapping row of an
       import with a ``pathToMany`` write the index key, ``{{0.<field>}}`` — the next entry says
       why — and keep ``{{rows.0.<field>}}`` for the HTTP body template.
@@ -85,7 +84,7 @@ OneToMany:
       should start with 'record' since input data is of the type record. For instance
       record.field1, record.field2, etc." and no change to the mapping is saved, the removal of
       another row included. This is a known issue. With the same rows on the index key the editor
-      saves and previews the mapping. Live-verified 2026-12-05 on an HTTP import, in its mapping
+      saves and previews the mapping. This holds on an HTTP import, in its mapping
       editor and in import previews. Not watched, so nothing is claimed for them: the mapping
       rows of a lookup or an AI agent, an import of another type, a blank ``pathToMany``.
     - |-
@@ -97,7 +96,7 @@ OneToMany:
       row out and shows those builder rows empty, so check them with a run. The HTTP body template
       keeps ``{{rows.0.<field>}}``. On an OBJECT child the message is right:
       ``{{rows.0.<field>}}`` and ``{{0.<field>}}`` render nothing there, and ``{{record.<field>}}``
-      is the form. Live-verified 2026-12-05 on an HTTP import, in its mapping editor and in import
+      is the form. This holds on an HTTP import, in its mapping editor and in import
       previews.
     - |-
       An array child's ``_PARENT`` reaches mapping expressions (``{{_PARENT.<field>}}``) and
@@ -105,7 +104,7 @@ OneToMany:
       ``_PARENT.0.<field>`` under an index path, whose parent is an array — but every ``_PARENT``
       path renders empty in the HTTP body template. To send a parent value, map it into a named
       row; the mapped record is then an object, which the body reads as ``{{record.<row>}}``.
-      Live-verified 2026-10-26 in import previews and a real flow run.
+      This holds in import previews and in flow runs.
     - |-
       The step's input filter (``filter`` on an import, ``inputFilter`` on a lookup) runs after
       the fan-out, once per child: it decides which children the step processes. An object child
@@ -117,14 +116,14 @@ OneToMany:
       step makes no request for them and its response mapping reads an ignored result for them
       (see the step's filter field). The record still re-joins, with every child, and continues
       to the next step.
-      Live-verified 2026-11-20: object children on flow, Tool and API test runs and on real flow
-      runs; array children on flow test runs and real flow runs.
+      This holds for object children on flow, Tool and API test runs and on real flow
+      runs, and for array children on flow test runs and real flow runs.
     - |-
       A branching step (router) after a one-to-many step receives the re-joined record once and
       routes it as a whole: a branch rule on a child's field at the root matches nothing, and a
       rule reads one child by its index (``items.0.type``). To have a step act on some
       children only, give that step ``oneToMany`` and an input filter on the child's field.
-      Live-verified 2026-11-20 on a flow test run and a real flow run.
+      This holds on flow test runs and real flow runs.
     - |-
       One-to-many never batches by itself: ``batch_of_records`` appears as the HTTP body template
       root only when ``http.batchSize`` is greater than 1 (children are batched after fan-out).

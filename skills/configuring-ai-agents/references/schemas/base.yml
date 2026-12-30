@@ -522,13 +522,13 @@ ImportBase:
         - |-
           ## IMPORT-SPECIFIC BEHAVIOR
 
-          **Pre-Import Filtering**: Filters are applied to incoming records before they are sent to the destination system. A record that doesn't match is not sent, but it is not removed from the flow: it continues to the next step, so a later step that writes the destination's fields needs its own filter. Its response mapping still runs, against an empty, ignored response (`statusCode: 200`, `_json: {}`, `ignored: true`): a field mapped from `id` stays absent, fields mapped from `ignored` and `statusCode` hold `true` and `200`, and the step's `postResponseMap` hook still runs with the record in `postResponseMapData`. Live-verified 2026-11-20 on a flow test run of an import without `oneToMany`; a real flow run counted the record as ignored. With `oneToMany` only a child the filter excluded is mapped that way; a child it kept is mapped from the import's own response for it (`id` and `statusCode` land, `ignored` does not). The hook runs once per page on the re-joined records, whether the filter kept some children or none (same date, flow test run).
+          **Pre-Import Filtering**: Filters are applied to incoming records before they are sent to the destination system. A record that doesn't match is not sent, but it is not removed from the flow: it continues to the next step, so a later step that writes the destination's fields needs its own filter. Its response mapping still runs, against an empty, ignored response (`statusCode: 200`, `_json: {}`, `ignored: true`): a field mapped from `id` stays absent, fields mapped from `ignored` and `statusCode` hold `true` and `200`, and the step's `postResponseMap` hook still runs with the record in `postResponseMapData`. This holds on a flow test run of an import without `oneToMany`; a real flow run counted the record as ignored. With `oneToMany` only a child the filter excluded is mapped that way; a child it kept is mapped from the import's own response for it (`id` and `statusCode` land, `ignored` does not). The hook runs once per page on the re-joined records, whether the filter kept some children or none (on a flow test run).
         - |-
-          With `oneToMany: true` the filter is evaluated after the fan-out, once per child record, never on the parent. A rule reads the child's own fields at the root (`<field>`) and the parent's fields under `_PARENT` (`_PARENT.<field>`). A rule on a parent-level field at the root matches no child: every child is counted as ignored, nothing is sent, and no error is raised. A script filter's `options.record` is the child. Live-verified 2026-11-20: rule filters on flow, Tool and API test runs and on real flow runs, a script filter on flow runs; in row mode (blank `pathToMany` on an array record) each row is the record the filter reads, with no `_PARENT`. An import that calls a Tool (`ToolImport`) is the exception: saved with `oneToMany`, its filter's verdict for a child does not decide what the Tool receives — the Tool gets each whole incoming record (see `oneToMany`; live-verified 2026-12-01 on flow test runs and real flow runs).
+          With `oneToMany: true` the filter is evaluated after the fan-out, once per child record, never on the parent. A rule reads the child's own fields at the root (`<field>`) and the parent's fields under `_PARENT` (`_PARENT.<field>`). A rule on a parent-level field at the root matches no child: every child is counted as ignored, nothing is sent, and no error is raised. A script filter's `options.record` is the child. This holds for rule filters on flow, Tool and API test runs and on real flow runs, and for a script filter on flow runs; in row mode (blank `pathToMany` on an array record) each row is the record the filter reads, with no `_PARENT`. An import that calls a Tool (`ToolImport`) is the exception: saved with `oneToMany`, its filter's verdict for a child does not decide what the Tool receives — the Tool gets each whole incoming record (see `oneToMany`; on flow test runs and real flow runs).
         - |-
-          To send only some of a record's children, this is the setting: `oneToMany` with a filter on the child's field. The children the filter keeps are sent, the others are counted as ignored, and the re-joined record continues to the next step; the response mapping lands the response's fields on the kept children and the ignored response's fields on the others. A branching step cannot select children — it routes each record once, as a whole (see `oneToMany`). Live-verified 2026-11-20 on flow test runs; real flow runs showed the same kept and ignored counts. Not on an import that calls a Tool (`ToolImport`): it does not fan out, and saved with `oneToMany` its Tool receives each whole incoming record whatever the filter decides for a child (see `oneToMany`; live-verified 2026-12-01 on flow test runs and real flow runs — a real run whose filter excluded every child counted none as ignored).
+          To send only some of a record's children, this is the setting: `oneToMany` with a filter on the child's field. The children the filter keeps are sent, the others are counted as ignored, and the re-joined record continues to the next step; the response mapping lands the response's fields on the kept children and the ignored response's fields on the others. A branching step cannot select children — it routes each record once, as a whole (see `oneToMany`). This holds on flow test runs; real flow runs showed the same kept and ignored counts. Not on an import that calls a Tool (`ToolImport`): it does not fan out, and saved with `oneToMany` its Tool receives each whole incoming record whatever the filter decides for a child (see `oneToMany`; on flow test runs and real flow runs — a real run whose filter excluded every child counted none as ignored).
         - |-
-          A child that is itself an array (the elements under `pathToMany` are arrays of rows) reaches the filter as the bare array, without `_PARENT`: a rule on a field name reads the first row, `<index>.<field>` reads the row at that index, a `_PARENT` path matches nothing, and a script filter's `options.record` is the array. Live-verified 2026-11-20 on flow test runs and real flow runs.
+          A child that is itself an array (the elements under `pathToMany` are arrays of rows) reaches the filter as the bare array, without `_PARENT`: a rule on a field name reads the first row, `<index>.<field>` reads the row at that index, a `_PARENT` path matches nothing, and a script filter's `options.record` is the array. This holds on flow test runs and real flow runs.
     traceKeyTemplate:
       type: string
       x-celigo-agent:
@@ -596,7 +596,7 @@ ImportBase:
           output>}]`` here. The preview reads that mock as saved — a
           response-mapping extract written ``_json.<path>`` finds its
           value, a root path (``<path>``) finds nothing unless the mock
-          repeats the field at its root (live, 2026-11-27).
+          repeats the field at its root.
       items:
         type: object
         properties:
@@ -676,7 +676,7 @@ ImportBase:
             stage `preMapHook`. A return with more or fewer elements fails every record on the page
             with `invalid_extension_response` ("Extension result doesn't contain the same number
             of elements as the request object. Expected 2, got 1. Extension returned statusCode
-            200"), source `pre_map_hook`. In flow runs (live, 2026-12-05): on an HTTP import, an
+            200"), source `pre_map_hook`. In flow runs on an HTTP import, an
             exception thrown here failed every record on the page too, each with the one thrown
             message (`script_error`, source `pre_map_hook`), so one record is failed with
             `{ errors }` for its element, never with a `throw`. On a NetSuite Distributed
@@ -705,8 +705,8 @@ ImportBase:
               ``options.data.map(r => { r.total = t; return r })`` sends
               nothing.
             - |-
-              Verified live 2026-10-22 by invoking an HTTP import with a
-              Mapper 2.0 number mapping: one ``{data: record}`` per record
+              On an HTTP import invoked with a
+              Mapper 2.0 number mapping, one ``{data: record}`` per record
               sent both records; the bare records sent nothing and both
               came back ``ignored: true``, ``stage: preMapHook``, with no
               error; one element for two records failed both with 422
@@ -718,7 +718,7 @@ ImportBase:
               page: every record of it becomes an error with the same message, and a position
               in the page that the message quotes identifies no record once the errors are
               retried in another grouping.
-              Verified live 2026-12-05 in flow runs. NetSuite Distributed import, a page of
+              In flow runs: NetSuite Distributed import, a page of
               four, the hook returning ``{ errors: [{ code: "MISSING_SHIP_METHOD", message:
               "Record <id> has no ship method", source: "preMap" }] }`` for one record and
               ``{ data }`` for the others: one open error on the import with that code and
@@ -750,7 +750,7 @@ ImportBase:
             to the destination system. Commonly used for adjustments that need the mapped
             (destination-shaped) record. Like `preMap`, its changes shape only the request this
             import sends; the next step never sees them. On an HTTP import with `mapping.fields`
-            in a flow run — the one case run (live, 2026-12-05) — an exception thrown here failed
+            in a flow run, an exception thrown here failed
             every record on the page with the one thrown message (`script_error`, source
             `post_map_hook`, retry stage `page_processor_import`), and
             `{ errors: [{ code, message }] }` returned for one record's element failed that
@@ -771,8 +771,8 @@ ImportBase:
               entered the mapping step) + ``options.postMapData[]`` (the
               mapping output) → array same length as ``postMapData``.
             - |-
-              Verified live 2026-12-05 in flow runs on an HTTP import with
-              ``mapping.fields``, a page of five. A hook that threw inside its
+              In flow runs on an HTTP import with
+              ``mapping.fields``, a page of five, a hook that threw inside its
               loop for one record left five open errors on the import, each
               ``script_error``, source ``post_map_hook``, retry stage
               ``page_processor_import``, with the one thrown message, and no
@@ -819,8 +819,8 @@ ImportBase:
               `statusCode` is the import's verdict, not the HTTP status the
               destination answered: 200 on the entry of a record the import
               counts as written, 422 on the entry of a record it counts as
-              failed. Verified live 2026-11-13 with a hook that reported its
-              input: destination answers 200, 201, 202 and 204 each arrived
+              failed. In a run with a hook that reported its
+              input, destination answers 200, 201, 202 and 204 each arrived
               as `statusCode` 200 with `errors` empty; answers 400, 404, 409,
               418 and 500 each arrived as `statusCode` 422. The Help Center's
               postSubmit stub documents a third value that run did not
@@ -865,14 +865,14 @@ ImportBase:
               `page_processor_import`, like the import's own errors: a retry
               maps the saved record again and sends it to the destination
               again, so a record the destination had accepted before the hook
-              failed it is written a second time (live, 2026-10-22). Before
+              failed it is written a second time. Before
               retrying such errors, find out whether the destination took each
               record — the hook's message, or a lookup of the record there —
               and retry only the refusals.
             - |-
-              On an HTTP import in a flow run — the one case run — an exception
+              On an HTTP import in a flow run, an exception
               thrown here failed every record on the page, each with the one
-              thrown message. Verified live 2026-12-05: a hook that threw
+              thrown message: a hook that threw
               inside its loop for one
               record of a page of five left five open errors on the import,
               each ``script_error``, source ``post_submit_hook``, retry stage
@@ -936,7 +936,7 @@ ImportBase:
                   description: Must be `"1"` on an import's response transform; `"2"` is refused with 422.
       x-celigo-ai-guidance:
         - |-
-          Verified live 2026-10-21 on an HTTP import in a flow run: the postSubmit hook's changes
+          On an HTTP import in a flow run, the postSubmit hook's changes
           to `responseData[i]._json` were in the transform's input, the transform's output replaced
           `_json` (only the mapped fields were kept), and response mapping then found nothing at a
           dropped field's path. The execution-log stage is `responseTransformation`, and
@@ -1491,7 +1491,7 @@ MappingField:
         writes the same `generate`.
       x-celigo-ai-guidance:
         - |-
-          Live-verified in the Mapper 1.0 processor (`POST /v1/processors/mapperProcessor`):
+          In the Mapper 1.0 processor (`POST /v1/processors/mapperProcessor`),
           with two rows writing the same `generate`, the later row's value was the one written
           whether or not the earlier row carried `immutable: true`.
     lookupName:

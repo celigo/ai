@@ -9,7 +9,7 @@ RDBMS:
     - |-
       For Oracle, a placeholder connection cannot be created without a real on-premise binding — a
       connection-level _agentId, or an agent group through _agentGroupId (validator error
-      agent_mode_only with neither; live-verified that a POST carrying only _agentGroupId is not
+      agent_mode_only with neither; a POST carrying only _agentGroupId is not
       answered with it) — direct the user to install a Celigo Agent first. All other
       RDBMS types accept placeholder credentials that satisfy the per-type required fields.
     - |-
@@ -76,7 +76,7 @@ RDBMS:
   x-celigo-ui-override: >-
     Several requireds mirror the connection form rather than the API: snowflake.warehouse,
     redshift.clusterIdentifier, redshift.user, and mssql version. The API creates connections
-    without them (live-verified 201), but the form requires them and a functional connection
+    without them (201), but the form requires them and a functional connection
     needs them. For mysql, postgresql, and mariadb the form makes password conditional — not
     required when a full SSL client certificate (ssl.ca, ssl.key, ssl.cert) is supplied instead;
     the conditional below keeps password required for the common (non-SSL) path, which is the
@@ -201,7 +201,7 @@ RDBMS:
         and azuresynapse connections only (azuresynapse is always "Azure").
       x-celigo-ui-override: >-
         Required by the connection form for mssql (the SQL server version selector). The API
-        creates the connection without it (live-verified 201); encoded here to mirror the form.
+        creates the connection without it (201); encoded here to mirror the form.
       examples:
         - SQL Server 2017
     serviceName:
@@ -263,7 +263,7 @@ RDBMS:
             Must be a warehouse the user's role can access.
           x-celigo-ui-override: >-
             Required by the connection form. The API creates the connection without it
-            (live-verified 201), but queries fail without a warehouse, so the form requires it.
+            (201), but queries fail without a warehouse, so the form requires it.
           x-celigo-ai-guidance:
             - Not enforced at connection-create time, but queries fail without it — set it for any functional connection.
             - |-
@@ -352,12 +352,12 @@ RDBMS:
           x-celigo-ai-guidance:
             - |-
               With azure-service-principal, omit user and password: the API does not reject them —
-              it stores them unused on the connection (live-verified 201 with both present), while
+              it stores them unused on the connection (201 with both present), while
               the connection form removes them on save. Set them only for basic.
             - |-
               A certificate-method azureserviceprincipal iClient is offered by the form on Microsoft
               SQL Server connections only; the Azure Synapse form's picker lists client-secret
-              iClients. The API accepts either on either type (live-verified 201), so follow the
+              iClients. The API accepts either on either type (201), so follow the
               form: bind a certificate iClient to mssql connections only.
     fabric:
       type: object
@@ -590,7 +590,7 @@ RDBMS:
             `clusterIdentifier` or `workgroupName` must be set.
           x-celigo-ui-override: >-
             Required by the connection form for access-key auth. The API creates the connection
-            without it (live-verified: omitting it returns 201), but the form requires it.
+            without it (omitting it returns 201), but the form requires it.
           examples:
             - my-redshift-cluster
         workgroupName:
@@ -658,7 +658,7 @@ RDBMS:
         - |-
           A body built from a GET carries `ssl.enabled` but never `useSSL`, so sending it back as a
           PUT turns SSL off: add `"useSSL": true` to every update of a connection that uses SSL.
-          Setting `ssl.enabled` in the body changes nothing (verified live 2026-10-23 on a PostgreSQL
+          Setting `ssl.enabled` in the body changes nothing (on a PostgreSQL
           connection: a PUT of the GET body cleared `ssl`, a PUT with `useSSL: true` set it again,
           and a PUT with `ssl.enabled: true` but no `useSSL` cleared it).
     ssl:
