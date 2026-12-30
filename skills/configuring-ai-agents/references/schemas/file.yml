@@ -132,8 +132,7 @@ File:
           `handlebars_template_parse_error` (source `resource`) — `Failed to generate
           fileName from template: <template>. Details: Unable to read "replace" from
           undefined.` This is a known issue; write the pattern without braces.
-          Live-verified 2026-12-05 with one-file sends through a Google Drive import; not
-          watched on FTP or S3.
+          This holds for one-file sends through a Google Drive import.
         - |-
           The save does not validate the rendered name — a literal `a:b.json` and a bare
           `{{timestamp}}` both save 201 — so an unsupported character surfaces only when the file
@@ -142,14 +141,13 @@ File:
           `{{timestamp}}` renders an ISO stamp with colons, while `{{timestamp "x"}}` (the import
           form's default, epoch milliseconds) writes. A file-generation import saved with no
           `fileName` still writes, naming the file with a hyphenated UTC stamp and no extension
-          (`2026-11-07T02-26-06`), so always set one. Live-verified 2026-11-06 with flow runs on
+          (`2026-11-07T02-26-06`), so always set one. This holds in flow runs on
           a Celigo Storage import.
         - |-
           On Celigo Storage a file written under a name the destination folder already holds
           replaces that file's content in place: the folder still lists one item, with the same
           storage item id, the run reports no error, and the storage activity log records the
-          upload with `overwrite: true`. Live-verified 2026-11-12 with two flow runs of one
-          import that wrote different content under a fixed `fileName`.
+          upload with `overwrite: true`. This holds in flow runs.
       examples: ["customers-{{timestamp \"x\"}}.json", "orders-export.csv"]
     skipAggregation:
       type: boolean
@@ -656,7 +654,7 @@ File:
           `storage_parent_folder_not_found` "Parent folder not found in Celigo Storage. Verify the
           folder ID exists and the connection has access." (source `resource`), whereas
           `pathMode: relativePath` creates a path in `http.relativeURI` that does not exist yet and
-          writes into it. Live-verified 2026-11-06 with flow runs.
+          writes into it. This holds in flow runs.
         - >-
           On a Celigo Storage destination a `pathMode: relativePath` write looks each folder of
           the path up by name when the file is written and creates the ones it does not find. Two
@@ -670,7 +668,7 @@ File:
           makes no look-up by name and creates nothing, so steps that write to one existing folder
           can address it by `id` and never meet the refusal; a path computed per run names a new
           folder each time, which can collide the same way and has no folder id to pick.
-          Live-verified 2026-12-05 with flow runs.
+          This holds in flow runs.
       properties:
         pathMode:
           type: string

@@ -75,8 +75,8 @@ FlowBase:
         `? 5-24 * ? * *`, `? 4-10 * ? * *` as `? 5-11 * ? * *`, `? 0-59 * ? * *` as
         `? 5-59 * ? * *`; and a `*/N` step with N above 5 is stored as `5-59/N` —
         `? */15 * ? * *` as `? 5-59/15 * ? * *` — while other minute fields
-        (`? */5 * * * *`) are kept as sent and the other fields never change
-        (live-verified 2026-12-02). The assigned minute
+        (`? */5 * * * *`) are kept as sent and the other fields never change.
+        The assigned minute
         is the platform's current policy, not a contract — Celigo may assign different
         minutes as it rebalances start times — so the stored `schedule`, what POST, PUT
         and PATCH return and later reads show, is the only source of the minute a flow
@@ -152,8 +152,8 @@ FlowBase:
           that passes the save's checks — a Unix cron such as `0 6 * * *`; `* * * * *`
           is rejected, 422 `invalid_value` — is stored as sent, and the scheduler reads
           it from the seconds position: its first field as seconds, the other four as
-          minute, hour, day-of-month and month, on any day of the week (live-verified
-          2026-11-22, on the flow's `schedule` and on a page generator's). So
+          minute, hour, day-of-month and month, on any day of the week (on the flow's
+          `schedule` and on a page generator's). So
           `0 * * * *` runs every minute, `0 */4 * * *` every four minutes and
           `0 6 * * *` every hour at minute 6, and a fifth field written as weekdays is
           read as months: `0 9 * * 1-5` runs at minute 9 of every hour in January

@@ -131,8 +131,8 @@ Http:
           The value picks the editor and changes one thing in a GraphQL request: under `graph_ql`
           and `assistant_graphql`, a `variables` member stored as a JSON string is parsed and sent
           as an object, while under `http` it is sent as the string. A body whose `variables` is
-          already an object goes out unchanged under `graph_ql` and `http`. Live-verified 2026-10-22 with
-          export previews against an echo endpoint: a string `variables` under `graph_ql`,
+          already an object goes out unchanged under `graph_ql` and `http`. This holds in
+          export previews: a string `variables` under `graph_ql`,
           `assistant_graphql` and `http`, and an object `variables` under `graph_ql` and `http`.
         - |-
           The GraphQL form reads `http.body` as the JSON envelope `{"query", "operationName",
@@ -250,7 +250,7 @@ Http:
           braces. With no `record` reference in the template `{{data.name}}` and a bare
           `{{name}}` rendered and `{{data.0.name}}` failed the record
           (`"name" not defined in undefined`); beside a recognized `record` reference
-          `{{data.name}}` failed the same way. Live-verified 2026-12-05 with one-record
+          `{{data.name}}` failed the same way. This holds for one-record
           sends through an HTTP lookup step that received an object record.
         - |-
           On an export an async helper runs as its status export or result export
@@ -280,9 +280,8 @@ Http:
           (`{{{replace record.data.statusRes.download_url "a" "b"}}}`) fails the run
           with `Unable to read "download_url" from undefined`. Write a link in triple
           braces: `{{…}}` URL-encodes it. `http.body` of both exports renders against
-          the same root. Live-verified 2026-11-11, 2026-12-11 and 2026-12-14 in flow
-          runs, with helpers carried by a source export and by an import step; a
-          helper on an API's or a Tool's step was not run.
+          the same root. This holds in flow runs, with helpers carried by a source
+          export and by an import step.
         - 'The entire relativeURI can be defined using handlebars expressions to create dynamic paths:'
         - |-
           This value is combined with the baseURI defined in the associated connection to
@@ -537,7 +536,7 @@ Http:
           export among its page processors (422 `invalid_flow`). An asynchronous read is the
           flow's source export. A test run does not execute an export that has an async helper
           — the step reports "The flow in the test mode is not supported for asynchronous
-          export." (verified live 2026-11-11) — so check such a flow with a real run.
+          export." — so check such a flow with a real run.
       examples:
         - 60a2c4e6f321d800129a1a3c
         - 5f8d43a1b9e5a80011a35f2c
@@ -548,9 +547,9 @@ Http:
       description: |-
         Callback configuration for once exports: the request Celigo sends to the source system to mark each record as
         exported. The request was sent for each record while the export step ran, before the flow's next
-        step started, and a record that step then rejected stayed marked and was held in that step's errors (live-verified 2026-12-19).
+        step started, and a record that step then rejected stayed marked and was held in that step's errors.
         Called only while the export's `type` is `once`: an export with no `type` keeps a saved `once` and never calls it, so every
-        run reads every record again (live-verified 2026-10-22).
+        run reads every record again.
       properties:
         relativeURI:
           type: string
@@ -607,7 +606,7 @@ Http:
 
         When this export is the first lookup of a builder-mode API with `pagination.enabled` set, it is that API's volume driver: saving the export (even unchanged) invalidates the API's issued cursors, so a caller mid-walk gets an empty final page, and removing `paging` is accepted on save but makes every call to the API fail with `400 api_pagination_source_not_paged` until paging is restored or the API's flag is turned off.
 
-        When a next page's response is identical to the previous one, paging stops: the export records an open error with code `page_response_error` ("Identical response received from next page request. No more page requests will be made.") and later pages are never exported. A request that doesn't change between pages produces this, as observed with `method: page` and the pagination variable missing from the relative URI and body; reference the variable so each request asks for the next page. In that probe (an HTTP export, 2026-10-23) the run completed with the pages already read when the export had no `type`, and failed when it had `type: "delta"`: the steps after the export received nothing and the checkpoint didn't move. Other `type` values weren't tried. An invoke of that export, or a virtual export of the same document, answered 200 with the records read, then `{"errors": [...]}` carrying the `page_response_error`, as two JSON objects in one `text/plain` body.
+        When a next page's response is identical to the previous one, paging stops: the export records an open error with code `page_response_error` ("Identical response received from next page request. No more page requests will be made.") and later pages are never exported. A request that doesn't change between pages produces this, as observed with `method: page` and the pagination variable missing from the relative URI and body; reference the variable so each request asks for the next page. In that case (an HTTP export) the run completed with the pages already read when the export had no `type`, and failed when it had `type: "delta"`: the steps after the export received nothing and the checkpoint didn't move. An invoke of that export, or a virtual export of the same document, answered 200 with the records read, then `{"errors": [...]}` carrying the `page_response_error`, as two JSON objects in one `text/plain` body.
       x-celigo-ai-guidance:
         - Configuration object for navigating through multi-page API responses.
         - |-
@@ -1193,14 +1192,14 @@ Http:
               page and no error is recorded. A body wrapped whole in a block that holds only
               while more pages remain therefore stops on the API's own signal:
               `{{#if previous_page.full_response.hasMore}}{"cursor": "{{previous_page.full_response.nextCursor}}", "limit": 100}{{/if}}`.
-              Live-verified 2026-11-11 with virtual exports against an echo endpoint: three pages
+              On a virtual export, three pages
               were read, the block rendered empty on the next, and the export returned the
               records with no further request and no error — the same with whitespace outside
               the block. An empty body together with `mergeBodyParamsToPagingBody: true` was not
               probed.
             - |-
               A block around ONE member of the body does not end paging: the body still renders,
-              so the request is sent with that member empty. In the same probe a body whose
+              so the request is sent with that member empty. On the same virtual export a body whose
               `query` member alone sat inside the block kept requesting pages after the flag
               turned false, each sent with `"query": ""`.
             - |-
@@ -1309,7 +1308,7 @@ Http:
               `lastPagePath`/`lastPageValues` stop condition is never evaluated without it: a `page`
               export with `lastPagePath: json.hasMore`, `lastPageValues: ["false"]` and no status code
               ran to its `maxPagePath` cap, while the same export with `lastPageStatusCode: 200` stopped
-              after page 1 (live-verified 2026-11-06; `skip` behaved the same).
+              after page 1 (`skip` behaved the same).
             - |-
               ## FIELD BEHAVIOR
 
@@ -1356,8 +1355,8 @@ Http:
             - |-
               `200` is the exception, for an API whose last page is an ordinary 200 response:
               together with `lastPagePath`, paging stops on the first 200 whose `lastPagePath`
-              value matches `lastPageValues`, and that page's records are kept. Live-verified
-              2026-10-22 with token paging.
+              value matches `lastPageValues`, and that page's records are kept, with token
+              paging.
           examples:
             - 204
             - 400
@@ -1428,9 +1427,9 @@ Http:
               token paging goes on while the token at `path` is non-empty, so a last page that
               still carries a cursor costs one more request. On `method: body` the path is read on
               every response, with no status code needed, and a missing or null value at the path
-              ends paging. Live-verified 2026-10-22 against an echo endpoint for `token` (two
+              ends paging. This holds for `token` (two
               requests without `lastPageStatusCode`, one with 200) and `body` (stopped on the
-              second response), and 2026-11-06 for `page` and `skip` (ran to the page cap without
+              second response), for `page` and `skip` (ran to the page cap without
               `lastPageStatusCode`, stopped on page 1 with `200`) and for `body` without a status
               code (stopped on page 1 on a match, on a missing path and on a null value); `url`
               paging was not verified.
@@ -1492,7 +1491,7 @@ Http:
 
               - All values must be specified as strings, even for boolean or numeric comparisons
               - A JSON boolean matches "true" / "false" and a number matches its decimal string;
-                letter case and surrounding whitespace are ignored (live-verified 2026-11-06 on
+                letter case and surrounding whitespace are ignored (on
                 `page` paging with `lastPageStatusCode: 200` and on `body` paging without one:
                 `false`, `"FALSE"` and `" false "` each stopped against `["false"]`, `0` against
                 `["0"]`, `""` against `[""]`)
@@ -1811,9 +1810,9 @@ Http:
               the response with `response_failure` (`response failed using path: "<path>". Value
               found: "<value>". Response body: {…}`); a non-empty string (`"false"` and `"0"`
               included), `7`, `true` and an object — an empty one included — pass.
-              Live-verified 2026-12-19 with unsaved HTTP exports run against an echo endpoint
-              (`POST /v1/connections/{_id}/export`); every failure named in this entry and the
-              next was an HTTP 422 whose message begins `[response_failure]`.
+              On unsaved HTTP exports run through
+              `POST /v1/connections/{_id}/export`, every failure named in this entry and the
+              next is an HTTP 422 whose message begins `[response_failure]`.
             - |-
               An array at the path fails when it is empty (`Unable to extract paths from
               response body using path: <path>, Response: …`) or holds two or more elements
@@ -1824,14 +1823,14 @@ Http:
               ["OK"]`, `["OK"]` passes and `["NO"]` fails. With `allowArrayforSuccessPath: true`
               an array of two or more elements no longer fails for its length (two objects
               pass; with `successValues: ["OK"]`, `["OK", "NO"]` passes and `["NO", "NO"]`
-              fails), and an empty array still fails. Live-verified 2026-12-19 in the same runs.
+              fails), and an empty array still fails.
             - |-
               Set `successPath` to the array of records (the `resourcePath` value) only when a
               response whose array holds anything but exactly one record must fail. To fail only
               a response that lacks the array, set it to the object that wraps the array (`Body`
-              for `Body.Shipments`): the object passes whatever the array holds. Live-verified
-              2026-12-19 with unsaved lookup steps (`POST /v1/pageProcessors/preview`) against
-              an echo endpoint: `Body.Shipments` failed with the array empty and with two
+              for `Body.Shipments`): the object passes whatever the array holds. On unsaved
+              lookup steps (`POST /v1/pageProcessors/preview`),
+              `Body.Shipments` failed with the array empty and with two
               records, and passed with one; `Body` passed with `Shipments` empty, with one
               record and with two, and failed with `Body` absent.
             - |-
@@ -1844,7 +1843,7 @@ Http:
               records match as well: an empty result then fails the record with `response_failure`
               (`Unable to extract paths from response body using path: results[0].id, Response:
               {…}`), and `proceedOnFailure: true` on that step lets the failed record continue.
-              Live-verified 2026-09-24 in real flow runs (listener -> HTTP lookup -> import, one
+              In real flow runs (listener -> HTTP lookup -> import, one
               record each): empty result with no `successPath` -> lookup 1 success, import 1
               success, with or without `proceedOnFailure`; `successPath` on an absent path ->
               lookup 1 error with that message, import 0 (1 with `proceedOnFailure: true`).
@@ -1853,7 +1852,7 @@ Http:
               entry (`{errors: [{code: 404, message: "Product not found"}]}`) when `options.data`
               and `options.errors` are both empty failed the record with "Product not found" in
               the same runs. Either error is stored at retry stage `page_processor_export`, so a
-              retry runs the lookup again (live, 2026-11-06: the retried error carried a fresh
+              retry runs the lookup again (the retried error carried a fresh
               reply and the connection's debug log a new request) — unlike a check in a
               `postResponseMap` hook, whose retry replays the stored reply. Lookups on
               adaptors without HTTP response settings (NetSuite, for example) have no
@@ -1901,8 +1900,8 @@ Http:
               `failPath: errors` fails the response for one error and lets two or more through,
               so set `failPath` (and `errorPath`) to `errors[0].message`. Without a fail path the
               response counts as a success, and an export whose `resourcePath` points into
-              `data` returns zero records with no error. Live-verified 2026-10-22 with export
-              and import previews against an echo endpoint.
+              `data` returns zero records with no error. This holds in export
+              and import previews.
           examples:
             - error
             - status
@@ -2039,6 +2038,6 @@ Http:
           `GET /v1/httpconnectors/{_id}/httpconnectorresources`,
           `GET /v1/httpconnectors/{_id}/{_httpConnectorResourceId}/httpconnectorendpoints`, and
           `GET /v1/httpconnectors/{_id}/{_httpConnectorResourceId}/{_id}` for an endpoint's `method` and
-          `relativeURI`. Verified against the live API 2026-12-05.
+          `relativeURI`.
   # The file-mode rule (`type: file` outside an assistant form requires the export-level `file`
   # object) lives on the request schema, where `file` is in scope — see request.yml.

@@ -164,8 +164,8 @@ ExportBase:
         with blank values instead. `dateFormat` on one renders the run's current time (the
         request asks for changes since now), and `dateAdd` on one fails the whole render in the
         body or the relative URI alike — `handlebars_template_parse_error`, "Failed to generate
-        request body (or url) from template … Details: Invalid time value" (live-verified
-        2026-10-22, 2026-11-04 and 2026-11-06). When incremental reads are intended, restoring
+        request body (or url) from template … Details: Invalid time value". When incremental
+        reads are intended, restoring
         `type: delta` makes the variables resolve (`delta.startDate` is the first window only of
         an export that has not completed a run in its flow; one that has continues from its own
         checkpoint);
@@ -391,8 +391,8 @@ ExportBase:
           ("Lookup functionality is not available for Stream Export"). Enrich from a topic by
           listening to it in its own flow.
         - |-
-          Not supported together with an async helper (`http._asyncHelperId`). Verified live
-          2026-11-11: a flow that lists such an export in `pageProcessors` is refused at save
+          Not supported together with an async helper (`http._asyncHelperId`): a flow that
+          lists such an export in `pageProcessors` is refused at save
           with 422 `invalid_flow`; an API or a Tool that uses it saves, and invoking it fails
           with error code `unexpected` (422 from a Tool invoke, 500 from an API request)
           instead of running the step. Call an asynchronous API from a flow's source export or
@@ -473,8 +473,7 @@ ExportBase:
         dropped. Filter expressions reference the transformed record's fields. A record a
         JavaScript filter fails on a source export is stored at retry stage `filter` with the
         transformed record: a retry filters that saved record again with the filter as it is
-        configured now, without reading the source again or repeating the transform (live,
-        2026-11-09).
+        configured now, without reading the source again or repeating the transform.
       allOf:
         - $ref: '../common-schemas/filter.yml#/Filter'
       x-celigo-ai-guidance:
@@ -528,11 +527,11 @@ ExportBase:
           passed to this lookup export from previous flow steps — with `oneToMany`, the
           fields of each child record (next entry).
         - |-
-          With `oneToMany: true` the filter is evaluated after the fan-out, once per child record, never on the parent. A rule reads the child's own fields at the root and the parent's fields under `_PARENT`; a rule on a parent-level field at the root matches no child, so every child is counted as ignored, no lookup call is made, and no error is raised. The response mapping then merges lookup results only into the children the filter kept, and the re-joined record continues to the next step. Live-verified 2026-11-20 on a flow test run and real flow runs, in path mode and in row mode (blank `pathToMany` on an array record: each row is the record the filter reads, with no `_PARENT`).
+          With `oneToMany: true` the filter is evaluated after the fan-out, once per child record, never on the parent. A rule reads the child's own fields at the root and the parent's fields under `_PARENT`; a rule on a parent-level field at the root matches no child, so every child is counted as ignored, no lookup call is made, and no error is raised. The response mapping then merges lookup results only into the children the filter kept, and the re-joined record continues to the next step. This holds on flow test runs and real flow runs, in path mode and in row mode (blank `pathToMany` on an array record: each row is the record the filter reads, with no `_PARENT`).
         - |-
-          A child that is itself an array (the elements under `pathToMany` are arrays of rows) reaches this filter as the array of its rows, each row carrying `_PARENT`. A rule on a field name reads the first row — `<field>` and `_PARENT.<field>` alike — and `<index>.<field>` reads the row at that index. This differs from an import's `filter`, whose array child is the bare rows with no `_PARENT`. Live-verified 2026-11-20 on a flow test run and a real flow run with rule filters; a script filter was not probed on this shape.
+          A child that is itself an array (the elements under `pathToMany` are arrays of rows) reaches this filter as the array of its rows, each row carrying `_PARENT`. A rule on a field name reads the first row — `<field>` and `_PARENT.<field>` alike — and `<index>.<field>` reads the row at that index. This differs from an import's `filter`, whose array child is the bare rows with no `_PARENT`. This holds on flow test runs and real flow runs for rule filters; a script filter was not probed on this shape.
         - |-
-          A record the filter excludes is not done with the step: its response mapping still runs, against an empty, ignored result (`statusCode: 200`, `data: []`, `ignored: true`), so nothing mapped from `data` lands, and the step's `postResponseMap` hook still runs and its changes land on the record. With `oneToMany` each excluded child gets that ignored result in the mapping, and the hook receives the re-joined record, not the children: its changes land on that record. Live-verified 2026-11-20 on a flow test run with a plain lookup and with a one-to-many lookup whose filter kept no child.
+          A record the filter excludes is not done with the step: its response mapping still runs, against an empty, ignored result (`statusCode: 200`, `data: []`, `ignored: true`), so nothing mapped from `data` lands, and the step's `postResponseMap` hook still runs and its changes land on the record. With `oneToMany` each excluded child gets that ignored result in the mapping, and the hook receives the re-joined record, not the children: its changes land on that record. This holds on a flow test run, for a plain lookup and for a one-to-many lookup whose filter kept no child.
     mappings:
       x-celigo-agent:
         - mapping
@@ -584,7 +583,7 @@ ExportBase:
         back into source records is handled separately by the flow's response mapping. A record a
         JavaScript transform fails on a source export is stored at retry stage `transform` with the
         record as the source returned it: a retry transforms that saved record again with the
-        transform as it is configured now, without reading the source again (live, 2026-11-09). A
+        transform as it is configured now, without reading the source again. A
         Transform 1.0 transform's retry is not documented; a Transform 2.0 error is stored at stage
         `transformation`.
       allOf:
@@ -632,29 +631,26 @@ ExportBase:
             with the record its entry holds under `retryData`: a retry hands that saved record to
             the hook again, as it is configured now, without reading the source again or repeating
             the transform and filter, a record the hook passes continues through the flow's steps,
-            and an error it returns again carries a new `retryDataKey` (live, 2026-11-09). On a
+            and an error it returns again carries a new `retryDataKey`. On a
             source export an entry that holds the record under `data` instead of `retryData`, and
             an entry that holds only `errors`, are each stored as an open error (source
             `pre_save_page_hook`) with no `retryDataKey` and no `traceKey`, so there is nothing to
-            retry, and the run still counts it as an error (live, 2026-12-13, an HTTP export; a
-            page of four records, three returned as errors). The output filter runs
+            retry, and the run still counts it as an error (on an HTTP export). The output filter runs
             before this hook: on a source export a record the filter leaves out never reaches the
             hook and is counted in the run's `numIgnore`, while a record the hook leaves out of
             `data` without an error entry is counted in none of `numIgnore`, `numError` and
-            `numSuccess` (live, 2026-12-13, the same export run with and without a filter). On a
+            `numSuccess` (on an HTTP export). On a
             source export, an
             exception thrown here stores each record of the page as an open error on the export
             (`script_error`, source `pre_save_page_hook`, stage `preSave`) with the one thrown
             message, and nothing of the page reaches the flow's steps. Those errors retried
             together are handed to the hook as one page: a record the hook does not throw at,
             retried alone, passes and continues through the flow's steps, and retried together
-            with the record it throws at, both fail again (live, 2026-12-05, an HTTP export; a
-            page of four and one record the hook threw at). On a lookup the hook is handed the
+            with the record it throws at, both fail again (on an HTTP export). On a lookup the hook is handed the
             results of one flow record's lookup, so an exception thrown here fails that record
             alone (`script_error`, source `pre_save_page_hook`, stage `page_processor_export`)
             and the other records of the flow's page go on to the next step; retried, that
-            record failed again with the same message (live, 2026-12-05, an HTTP lookup that
-            returned one result for each of five records, the hook throwing for one of them).
+            record failed again with the same message (on an HTTP lookup).
           properties:
             function:
               type: string
@@ -689,7 +685,12 @@ ExportBase:
             parsed: it receives the raw file text as `preParseData` together with `fileMeta` and
             returns both, modified or not, for the configured parser to read. Used to normalize a
             non-standard file — fix a header row, strip a preamble, convert a format — before
-            parsing; an exception thrown here fails the run.
+            parsing; an exception thrown here fails the run. On `POST /v1/exports/preview` and
+            `POST /v1/integrations/{_integrationId}/exports/preview`, setting `function` on an
+            FTP export with `file.type: xlsx`, `file.output: records` and a text `sampleData`
+            makes the preview fail with 422 `preparse_xlsx_not_supported`; on the unscoped route,
+            the same document with only `_scriptId` set, or with no hook, returns the sample's
+            records in a lone `parse` stage.
           properties:
             function:
               type: string
@@ -879,21 +880,37 @@ ExportBase:
         Sample data payload used for previewing and testing the export. On a Data loader export
         (`type: simple`) it is the text of a sample of the file: the preview endpoints parse it
         with the export's `file` settings and return the records — except when the doc also
-        carries a Transformation 2.0 (a known issue, described in the guidance). An
-        object or array value there fails the preview with 422 `sample_data_invalid` on each
-        of the three preview routes. On an AS2 export (`type: webhook`) it is likewise the text
+        carries a Transformation 2.0 (a known issue, described in the guidance). With
+        `file.type: csv`, an object or array value fails the preview with 422
+        `sample_data_invalid` on each of the three preview routes. With
+        `file.type: json` and no `file.json` settings, an object value is returned as the one
+        record on all three preview routes, and an array of objects as one record holding the
+        whole array on the unscoped route and on
+        `POST /v1/integrations/{_integrationId}/exports/preview`; on the unscoped route,
+        `test.limit` does not split that array. On an AS2 export (`type: webhook`)
+        it is likewise the text
         of a sample of a file the trading partner sends: the preview endpoints parse it with
-        the export's `file` settings, and an object or array value fails the same way.
+        the export's `file` settings. With `file.type: csv`, an object or array value fails with
+        422 `sample_data_invalid` on each of the three preview routes too; with
+        `file.type: json` and no `file.json` settings, an object value is returned as the one
+        record on all three preview routes, and on the flow-scoped route an array of two
+        objects is returned as one record holding that array.
         On an export that parses files from a source — an FTP export, or an HTTP export in
         file mode (`http.type: file`), with `file.output: records` — it is the text of a
         sample of those files, and a preview answers from it without reading the source:
         non-empty text is parsed with the export's `file` settings and returned as the records,
         and with `file.type: csv` an object value fails the preview with 422
-        `sample_data_invalid`. With no value, or an empty string, the preview of such an export
+        `sample_data_invalid`. On the unscoped route, with `file.type: json` and no `file.json`
+        settings, an FTP export's object value is returned as the one record and an array of
+        objects as one record holding the whole array. On the unscoped and integration routes,
+        a text `sampleData` on an FTP export with `file.type: xlsx` and
+        `hooks.preParse.function` set fails with 422 `preparse_xlsx_not_supported` (see
+        `hooks.preParse`).
+        With no value, or an empty string, the preview of such an export
         reads the source, unless the doc carries a `mockOutput`. On the unscoped route, an FTP
         export with no `sampleData` was read from its source for `file.output: metadata`, with
         `file.output` omitted, and for `type: blob` with `file.output: blobKeys`, as for
-        `records` (live, 2026-12-02, `file.type: csv`).
+        `records`, with `file.type: csv`.
       x-celigo-ai-guidance:
         - |-
           With `file.output: records`, remove both a `mockOutput` and a non-empty `sampleData`
@@ -901,8 +918,12 @@ ExportBase:
           file-mode HTTP export: a `mockOutput` in the body is returned ahead of the sample, and
           either one keeps the source from being read. With `file.output: metadata` or
           `file.output` omitted, a non-empty text `sampleData` kept the source of an FTP export
-          from being read (live, 2026-12-02, unscoped route, `file.type: csv`); a `mockOutput`
-          was not tried. In any other case of an FTP or file-mode HTTP export, such as a blob
+          from being read on the unscoped route with `file.type: csv`. On the unscoped
+          route, an FTP csv export with `file.output: metadata` or omitted, no `sampleData` and
+          a body `mockOutput` of one record returns that record in a lone `parse` stage and as
+          top-level `data`, and an HTTP export in file mode with `file.type: csv` and
+          `file.output` omitted returns a non-empty text `sampleData` parsed, as a lone `parse`
+          stage. In any other case of an FTP or file-mode HTTP export, such as a blob
           export, whether a `sampleData` keeps the source from being read is not documented.
         - |-
           Known issue, until the fix is released: a Data loader doc (`type: simple`)
@@ -915,7 +936,7 @@ ExportBase:
           output `filter` in place of the Transformation 2.0, such a doc returns 200, with a
           `transform` or `outputFilter` stage after `parse`. A doc that carries the Transformation
           2.0 and also a `mockOutput` returns 200, the mock's first record in a `parse` stage, and
-          the Transformation 2.0 is not run (live, 2026-11-21).
+          the Transformation 2.0 is not run.
     sampleHeaders:
       type: array
       description: Sample HTTP headers used for previewing and testing the export.

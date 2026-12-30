@@ -6,8 +6,8 @@ Once:
     where the tracking boolean field is false and sets that field to true on the records it
     exports, so later runs skip them. On a NetSuite export the field was set before the flow's
     next step started, and a record that step rejected stayed marked and was held in that
-    step's errors (live-verified 2026-12-19); records the next step rejected were marked and
-    the next run exported nothing (live-verified 2026-11-05).
+    step's errors; records the next step rejected were marked and
+    the next run exported nothing.
   x-celigo-ai-guidance:
     - |-
       This object is REQUIRED when the export's type field is set to "once" and should
@@ -34,13 +34,13 @@ Once:
     - |-
       4. A record a later step of the flow rejected. Never promise that a failed run leaves
       the field unset or that the next run exports the record again by itself:
-          - NetSuite (live-verified 2026-12-19: a once export of three sales orders whose
+          - NetSuite (a once export of three sales orders whose
             next step, an HTTP import, rejected every record): the fields were set one record
             after another, all before the next step started; the three records stayed marked
             after the step rejected them, and each was held in that step's errors with its
-            retry data. Live-verified 2026-11-05 on a customer search through the SuiteApp 2.0
-            RESTlet: the rejected records were marked and the next run exported nothing.
-          - HTTP (`http.once`, live-verified 2026-12-19: three records, the next step an HTTP
+            retry data. On a customer search through the SuiteApp 2.0
+            RESTlet the rejected records were marked and the next run exported nothing.
+          - HTTP (`http.once`, three records, the next step an HTTP
             import that rejected every record): the marking request was sent for each record
             while the export step ran, before the next step started; the marks stayed after
             the step rejected the records, and each was held in that step's errors with its

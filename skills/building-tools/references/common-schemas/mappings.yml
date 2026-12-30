@@ -679,8 +679,8 @@ Mappings:
             record, while `"$"` contributes one element per row of the
             record, each built from the whole record again (a child's
             `$[*].field` holds every row's value joined by commas, `$.field`
-            reads nothing) — live-verified 2026-12-07 on the mapper
-            processor, and with `$[*].field` on a Snowflake import's runs. So adding `"$"` to a saved entry
+            reads nothing), on the mapper
+            processor and, for `$[*].field`, on a Snowflake import's runs. So adding `"$"` to a saved entry
             that had no extract changes what a grouped record produces: keep
             a saved entry's spelling unless asked to change it. An entry with no child
             `mappings` also copies an array from its path without the `[*]`
@@ -923,8 +923,7 @@ Mappings:
                   `fail_record_when_empty` on a mapped entry as well, and the mapper
                   processor honors it there — the record fails when that array is
                   missing or empty (`errors[]` entry `code: extract_empty`, `fatal:
-                  true`, message `<generate>: Source field has no value`; probed
-                  2026-10-09). Say so when writing it on a mapped entry: the user may
+                  true`, message `<generate>: Source field has no value`). Say so when writing it on a mapped entry: the user may
                   not find the setting in the mapper's tab. To fail on an empty field
                   inside each element, set the action on that child mapping instead.
               properties:
@@ -1093,11 +1092,11 @@ Mappings:
             read the saved `status` of that row and of each row above it
             before looking for another cause. In an import's mappings,
             Transformation 2.0 rules and a Tool's Output mapping, a row that
-            is not `Active` is left out and nothing reports it — live-verified
-            2026-12-05 on the mapper processor and a flow run through an HTTP
+            is not `Active` is left out and nothing reports it — on the
+            mapper processor and a flow run through an HTTP
             import, on the transform processor, and on a call of a Tool. An
             API's response mapping wrote every row whatever its `status`, in
-            a test run and a real call the same day — there, look elsewhere.
+            a test run and a real call — there, look elsewhere.
             Not probed, so nothing is claimed for them: an import's preview,
             and the mapping rows of a lookup or of an AI agent.
           - |-
@@ -1112,7 +1111,7 @@ Mappings:
             other cause.
           - |-
             What a database import sends with that top row `Draft` and the
-            rows under it `Active` — live-verified 2026-12-07 on Snowflake,
+            rows under it `Active`, on Snowflake
             into a table of text columns. With `rdbms.queryType` `bulk_load`
             the source records were staged unmapped, with three outcomes.
             Where every record held more fields than the table has columns,
@@ -1136,8 +1135,8 @@ Mappings:
             the row and, on their word, set its `status` to `Active` and leave
             the rest of the row as saved. Rows of that shape set `Active`
             that way stayed `Active` through later saves from the editor.
-            Read 2026-12-05 from the audit log of editor saves on steps that
-            call a Tool. Not watched, so nothing is claimed for them: what the
+            This is what the audit log of editor saves on steps that call a
+            Tool records. Not watched, so nothing is claimed for them: what the
             editor shows for such a row, and which of its actions would make
             the saved row `Active`.
           - |-
@@ -1146,26 +1145,25 @@ Mappings:
             `mappings` and no entry `extract` — also at a later save, after
             its `status` had been set `Active`. It kept the row `Active` with
             these entry `extract` values: `"$"` and `"$[*]"` on the top row
-            of the `rows [ ]` structure of a Snowflake import (watched in the
-            editor 2026-12-07 and 2026-12-09), and `"$"` on a named row of an
-            HTTP import with one `buildArrayHelper` entry and object records
-            (watched 2026-12-24). That is how the editor works, not a fault
+            of the `rows [ ]` structure of a Snowflake import, and `"$"` on a
+            named row of an
+            HTTP import with one `buildArrayHelper` entry and object records.
+            That is how the editor works, not a fault
             in the mapping: never give a save from the editor as the fix for
             such a row. Editor saves not watched, so nothing is claimed for
             them: of such a row further down a tree, of a named row with
             several entries, of a named row with any other `extract`, and of
             a named row with an `extract` while records arrive grouped.
           - |-
-            An entry `extract` on such a named row is not a neutral change
-            either — live-verified on an HTTP import, 2026-12-24. On object
+            On an HTTP import, an entry `extract` on such a named row is not
+            a neutral change either. On object
             records `"$"` sent the same body as no `extract`: one element. On
             a grouped record of two rows no `extract` sent one element and
             `"$"` sent it once per row. So set the `status` alone, and add no
             `extract` to such a row unless asked.
           - |-
-            An entry `extract` on the top row of the `rows [ ]` structure is
-            not a neutral change — watched in the editor and live-verified on
-            Snowflake, 2026-12-07 and 2026-12-09. On object records (the
+            On Snowflake, an entry `extract` on the top row of the `rows [ ]`
+            structure is not a neutral change. On object records (the
             children read `$.field`) `"$"` loaded the same rows as no
             `extract`, and `"$[*]"` wrote rows of nulls with no error. On
             grouped records (the children read `$[*].field`) no `extract`

@@ -132,10 +132,10 @@ ResponseBase:
             flag from its outcome — the test a create or `PUT` runs and
             `GET`/`POST /v1/connections/{_id}/ping` alike: a failed test sets it, a passing test
             clears it. A test of a connection document that is not saved — the connection form's
-            Test connection — leaves the flag as it was (live-verified on `http` connections
-            2026-11-20). A ping of an `http` connection with no `http.ping` sends nothing to the
+            Test connection — leaves the flag as it was (on `http` connections).
+            A ping of an `http` connection with no `http.ping` sends nothing to the
             application, and its `{code: 200}` answer clears the flag all the same: an offline
-            connection comes back online untested (live-verified 2026-11-13). The platform re-tests
+            connection comes back online untested. The platform re-tests
             an offline connection on its own with a growing wait — the first re-test within about an
             hour, the next ones about 1, 2, 4, 8, 16 and 32 hours apart, so the last comes just
             under three days after the connection went offline — and after that leaves it offline
@@ -147,10 +147,10 @@ ResponseBase:
             connection whose document has no `http.ping` — removed by that `PUT` or never there —
             clears the flag like the ping does; a create through the API runs no test, and an
             `http` connection that was never tested has no `offline` key, before and after such a
-            `PUT` or ping (live-verified 2026-11-13). A run also takes an `http` connection
+            `PUT` or ping. A run also takes an `http` connection
             offline when a request gets its authentication-failure status (see
             `http.auth.failStatusCode`), recorded in the audit log as a `system` update of
-            `offline`; a `PUT` whose test passes brings it back online (live-verified 2026-10-25).
+            `offline`; a `PUT` whose test passes brings it back online.
           readOnly: true
         needsAuthorization:
           type: boolean

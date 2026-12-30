@@ -279,8 +279,8 @@ Overrides:
               so a value that sets only `_scriptId` keeps the inherited `function`.
             x-celigo-ai-guidance:
               - |-
-                Verified live 2026-11-11 on a lookup step whose flow step carried a
-                `postResponseMap` hook: an instance created with
+                On a lookup step whose flow step carried a
+                `postResponseMap` hook, an instance created with
                 `hooks: {postResponseMap: {function, _scriptId}}` on the step's entry (201)
                 showed that script on the step in `GET /v1/flows/{_id}?mergeInstance=true`, and
                 its run executed that script, while a run of a sibling instance without the
@@ -370,7 +370,7 @@ Overrides:
               hook's `function` and `_scriptId`.
             x-celigo-ai-guidance:
               - |-
-                Verified live 2026-11-11: an instance updated with
+                An instance updated with
                 `hooks: {postResponseMap: {function, _scriptId}}` on an import step's entry (200)
                 showed that script on the step in `GET /v1/flows/{_id}?mergeInstance=true`.
           responseTransform:

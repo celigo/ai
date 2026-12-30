@@ -193,7 +193,7 @@ Webhook:
         shopify: Shopify store event webhooks with HMAC-SHA256 verification.
         travis: Travis CI build event webhooks (travis-ci.com).
         travis-org: Travis CI build event webhooks (travis-ci.org).
-        slack: Slack workspace event webhooks. The Simple form pre-fills HMAC-SHA256 over the `X-Slack-Signature` header with the app's signing secret as `key`; the API itself accepts either `key` or `token` as the credential (probed 2026-10-29) and pre-fills nothing.
+        slack: Slack workspace event webhooks. The Simple form pre-fills HMAC-SHA256 over the `X-Slack-Signature` header with the app's signing secret as `key`; the API itself accepts either `key` or `token` as the credential and pre-fills nothing.
         dropbox: Dropbox file change notification webhooks.
         onfleet: Onfleet delivery management event webhooks.
         helpscout: Help Scout customer support event webhooks.

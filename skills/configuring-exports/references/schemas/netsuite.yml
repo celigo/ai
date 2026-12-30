@@ -930,7 +930,7 @@ NetSuite:
           type: integer
           description: |-
             Number of records updated per RESTlet call when marking records as exported in
-            NetSuite (live: an integer count, e.g. 100).
+            NetSuite (an integer count, e.g. 100).
           maximum: 100
           minimum: 1
           x-celigo-ui-override: >-
@@ -1270,7 +1270,7 @@ NetSuite:
           type: string
           description: |-
             integrator.io environment the listener's NetSuite deployment reports to. Written by the
-            platform when the listener registers with NetSuite; live-observed values include
+            platform when the listener registers with NetSuite; values include
             `production` and `staging`.
           examples: ["production", "staging"]
           x-celigo-ai-guidance:
@@ -1286,8 +1286,8 @@ NetSuite:
           examples: ["integrator.io"]
           x-celigo-ai-guidance:
             - |-
-              Never author it: the platform re-stamps the account's domain on save. Live-verified on
-              one North America account, where a PUT that omitted it came back with that account's
+              Never author it: the platform re-stamps the account's domain on save. On a North
+              America account a PUT that omitted it came back with that account's
               domain (`integrator.io`); other regions carry their own host.
         lastSyncedDate:
           type: string
@@ -1312,7 +1312,7 @@ NetSuite:
             sent on create or update is replaced by the derived one.
           x-celigo-ai-guidance:
             - |-
-              Never set this; `frameworkVersion` is authoritative. Live-verified: a PUT sending the
+              Never set this; `frameworkVersion` is authoritative: a PUT sending the
               opposite value came back with the value derived from `frameworkVersion`.
         frameworkVersion:
           type: string

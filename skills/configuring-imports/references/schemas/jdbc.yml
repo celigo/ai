@@ -65,21 +65,33 @@ Jdbc:
         per_page: Execute one SQL statement per page (batch) of records.
         bulk_load: Stage data as a file and load via database-native COPY/bulk mechanism for maximum throughput.
       x-celigo-ui-override: >-
-        Required by the JDBC import form (jdbc.queryType is required:true). Encoded to mirror the
-        form so builders produce connectable configurations.
+        Required by the JDBC import form (jdbc.queryType is required:true). The form starts a new
+        import on bulk_load on NetSuite Analytics Warehouse always, and on Databricks while the
+        account's enableSizeBasedAggregation feature flag is on for databricks and the connection
+        doesn't route through an on-premise agent (imports/jdbc.js applyDatabricksBulkLoad); a
+        Databricks form that doesn't offer it starts on bulk_insert. Encoded to mirror the form so
+        builders produce connectable configurations.
       description: |
         Execution strategy for the SQL operation. REQUIRED. Must be an array with one value.
         Sent with `per_record` or `per_page`, `mappings` (Mapper 2.0) and `mapping`
         (Mapper 1.0) are not stored — the save answers 201 / 200 and the import holds
         neither — so a renamed column or a fixed value is written in the SQL in `query`;
-        `bulk_insert` keeps them.
+        `bulk_insert` and `bulk_load` keep them.
+
+        `bulk_load` is available on Databricks and NetSuite Analytics Warehouse connections. The
+        import form calls it "Use optimized bulk load (recommended for larger imports)" and, on
+        Databricks, calls `bulk_insert` "Use batch insert SQL query" beside it. On Databricks the
+        form lists it while the account's `enableSizeBasedAggregation` feature flag is on for that
+        database and the connection doesn't route through an on-premise agent, which the Help
+        Center names as not supported.
 
         **Decision tree**
 
-        1. If UPDATE or UPSERT/MERGE → ["per_record"] (set query field)
-        2. If INSERT with "ignore existing" / "skip duplicates" / match logic → ["per_record"] (set query field)
-        3. If pure INSERT with no duplicate checking → ["bulk_insert"] (set bulkInsert object)
-        4. If high-volume bulk load → ["bulk_load"] (set bulkLoad object)
+        0. Changing an existing import → keep its query type unless the request is to change it
+        1. New import on Databricks or NetSuite Analytics Warehouse → ["bulk_load"] (set bulkLoad object), at any volume and with a bare or a qualified table name. Plain INSERT: no bulkLoad.primaryKeys. UPSERT/MERGE: the key columns in bulkLoad.primaryKeys. "Ignore existing" or conditional logic: bulkLoad.overrideMergeOrInsertQuery with its statement in query. Go on to step 2 only when the request names another query type or supplies SQL to run per record or per page, or when the connection routes through an on-premise agent (`_agentId`). On Databricks the `enableSizeBasedAggregation` flag decides what the import form lists, not this choice; name the flag when the user says that the form doesn't show the option
+        2. If UPDATE or UPSERT/MERGE → ["per_record"] (set query field)
+        3. If INSERT with "ignore existing" / "skip duplicates" / match logic → ["per_record"] (set query field)
+        4. If pure INSERT with no duplicate checking → ["bulk_insert"] (set bulkInsert object)
 
         **Critical relationship to other fields**
         | queryType        | REQUIRES              | DO NOT SET   |
@@ -134,14 +146,34 @@ Jdbc:
     bulkLoad:
       type: object
       description: |
-        Bulk load configuration. REQUIRED when queryType is ["bulk_load"]. Uses database-native bulk loading for maximum throughput.
+        Bulk load configuration. REQUIRED when queryType is ["bulk_load"]. The records are staged as
+        files, loaded with the database's native bulk mechanism and applied to the table with one
+        MERGE (`primaryKeys` set) or one INSERT.
+
+        On Databricks, per the Help Center's articles "Import data into Databricks" and "Set up a
+        connection to Databricks": Celigo stages the files in
+        encrypted storage of its own, so there is no volume, bucket or cloud role to set up. The
+        connection's user needs `USE CATALOG` on the table's catalog, `USE SCHEMA` on its schema,
+        and `SELECT` and `MODIFY` on the table, on a SQL warehouse or a standard-access cluster with
+        Databricks Runtime 18.1 or later. With `aggregation.loadDataAsAvailable` off, one record
+        that fails keeps every record of the run out of the table; with it on, that holds for each
+        file, and files that already loaded stay loaded. Preview doesn't use the bulk load; a flow
+        run does.
+      x-celigo-ai-guidance:
+        - |-
+          On Databricks author Mapper 2.0 `mappings`, never `mapping`: per the Help Center this query type supports Mapper 2.0 only, while a save stores a Mapper 1.0 `mapping` sent on one as sent (201).
+        - |-
+          Don't fall back to `bulk_insert` on Databricks for lack of staging storage: a `bulk_load` import saves with `tableName` alone (201), and the Help Center says that no storage has to be set up.
       properties:
         tableName:
           type: string
           description: |
-            Target database table name for bulk load. REQUIRED.
-            Can include schema qualifiers (e.g., "schema.tableName").
-          examples: ["public.orders", "ANALYTICS.STG_ORDERS"]
+            Target database table name for bulk load. REQUIRED: a save without it fails with 422
+            `missing_required_field` ("jdbc imports require a tableName.").
+            Can include schema qualifiers (e.g., "schema.tableName"). On Databricks it takes the
+            table name or the fully qualified `catalog.schema.table`, unlike
+            `bulkInsert.tableName`; a save stores either as sent.
+          examples: ["orders", "ANALYTICS.STG_ORDERS", "main.sales.orders"]
         primaryKeys:
           type: [array, 'null']
           items:
@@ -150,6 +182,8 @@ Jdbc:
             Primary key column names for upsert/merge during bulk load.
             When set, existing rows matching these keys are updated; non-matching rows are inserted.
             Example: ["id"] or ["order_id", "product_id"] for composite keys.
+            Map every key column. On Databricks, per the Help Center, two records with the same key
+            values in one batch fail that batch.
         overrideMergeOrInsertQuery:
           type: boolean
           description: |-
@@ -160,6 +194,10 @@ Jdbc:
             and a name outside it is not defined. Saving it true with no
             `query` entry fails with 422 `missing_required_field` ("jdbc bulk_load imports require a
             query."), on create and on update.
+
+            On Databricks, per the Help Center, every column of the staging table is a STRING, so
+            write a statement that converts each value to its destination type. Write one statement
+            only; `primaryKeys` don't apply to it, and a misspelled placeholder fails the load.
           x-celigo-ai-guidance:
             - |-
               Write both table placeholders with triple braces and the `import.jdbc.bulkLoad.` path. Bare `tableName` and `preMergeTemporaryTable`, and the `import.rdbms.bulkLoad.` path used by rdbms imports, are not in the JDBC template model.

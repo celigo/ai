@@ -35,7 +35,7 @@ PageProcessor:
           (`http._asyncHelperId`) is refused as a page processor: the flow's save fails with
           422 `invalid_flow` ("Invalid flow - async export <name> of type  cannot be used as a
           pageProcessor") on create and on every later update, until the helper is removed
-          from the export (verified live 2026-11-11). Put an asynchronous export in
+          from the export. Put an asynchronous export in
           `pageGenerators`, or use an import with an async helper.
     _importId:
       type: string
@@ -62,8 +62,8 @@ PageProcessor:
       examples: [true, false]
       x-celigo-ai-guidance:
         - |-
-          Verified 2026-11-06 against production open-error records, on steps that have further
-          steps after them as well as on last steps: a failure on a `proceedOnFailure: true` step
+          On steps that have further
+          steps after them as well as on last steps, a failure on a `proceedOnFailure: true` step
           is an open, retryable flow error like any other. The Help Center's flow-error
           notification rule (article 8864920211355: integrator.io checks for new open errors and
           emails subscribers a summary) is stated over open errors and names no exception for
@@ -75,20 +75,20 @@ PageProcessor:
           response mapping extracts from the failure envelope: `statusCode` (422 — the platform's
           verdict on the record, not the HTTP status the destination answered, which is in
           `errors[].code`) and `errors` (an array) are present; `id` is present only when the
-          import's id path resolves on the reply the destination sent. Verified live 2026-11-10 in
+          import's id path resolves on the reply the destination sent. In
           flow runs of an HTTP import with `proceedOnFailure: true` and `id` / `statusCode` /
-          `errors` mapped: a record failed by `failPath` on a 200 echo body reached the next
+          `errors` mapped, a record failed by `failPath` on a 200 echo body reached the next
           router carrying `statusCode` 422, `errors` and the `id` read from that body; records
           answered a real 404 carried `statusCode` 422 and `errors` and no `id`; written records
           carried `statusCode` 200 and no `errors`. That 200 is the platform's verdict as well:
-          in a flow run on 2026-11-13, imports whose destinations answered 201 and 204 each
+          imports whose destinations answered 201 and 204 each
           mapped `statusCode` 200. So a router after
           the step picks out the failed records with a rule on the mapped `statusCode` equal to
           422 (or `errors` not empty) and lets every other record take the other branch —
           written records, and records the import's input filter skipped, which are not failures:
           their response mapping runs against the ignored response, so they carry a mapped
-          `statusCode` of 200, a mapped `ignored` of `true` and no mapped `id` (verified live
-          2026-11-20 in a flow test run); a rule on the mapped
+          `statusCode` of 200, a mapped `ignored` of `true` and no mapped `id` (in a flow
+          test run); a rule on the mapped
           `id` being empty holds only where the destination assigns an id solely to a record it
           wrote. `hooks.postResponseMap` documents the shape in that hook.
     responseMapping:
@@ -118,8 +118,8 @@ PageProcessor:
             for both entries, and on a Celigo File storage connection for a lookup that
             returned a record; a known issue, described in the guidance). The entry of a
             record the lookup's `inputFilter` skipped carries an empty `data`, an empty
-            `errors` and `ignored: true`. Outside that scope (seen on HTTP steps in flow runs,
-            2026-12-23 and 2026-12-25): when that script setting is true, a lookup step's hook
+            `errors` and `ignored: true`. Outside that scope (on HTTP steps in flow
+            runs): when that script setting is true, a lookup step's hook
             runs once per record, or once per child record of a one-to-many lookup, and its one
             `responseData` entry has a `statusCode`; without it, a one-to-many lookup's entry is
             an array with one element per child record and no `data` of its own, and is an empty
@@ -138,18 +138,17 @@ PageProcessor:
             `recordId`. An error this hook raises is stored at
             retry stage `post_response_mapping`: a retry runs the hook again on the saved record
             (as response mapping left it) and the step's stored reply, without repeating the
-            lookup or the destination request. On an HTTP import step of a flow — the one case
-            run (live, 2026-12-05) — the hook could not fail, skip or drop one record: an
+            lookup or the destination request. On an HTTP import step of a flow
+            the hook could not fail, skip or drop one record: an
             exception it threw failed every record of the page with the one thrown message
             (`script_error`, source `post_response_map_hook`), a return of another length failed
             every record of the page with `invalid_extension_response`, and errors retried
-            together were handed to the hook as one page. Not run: this hook on a lookup step,
-            and on a step of an API or a Tool. On a step that has no connection of its
+            together were handed to the hook as one page. On a step that has no connection of its
             own, this hook makes later steps fail in the page-processor preview (a known issue,
             described in the guidance).
           x-celigo-ai-guidance:
             - |-
-              Verified live 2026-11-12 in flow runs with this hook on an HTTP lookup step and on
+              The entries below are from flow runs with this hook on an HTTP lookup step and on
               an HTTP import step. Import step, two written records: each entry held `statusCode`
               (200), `id`, `_json`, `_headers` and `recordId`, and neither `errors` nor `ignored`.
               Lookup step with `proceedOnFailure: true`, four records, no entry holding
@@ -177,7 +176,7 @@ PageProcessor:
               lookup returned in `data`. Requests through such connections have been seen
               refused once that way — HTTP 401, then sent again and answered — which is a known
               issue.
-              Verified live 2026-12-04 in flow runs of an HTTP lookup with this hook on a Celigo
+              The runs below are flow runs of an HTTP lookup with this hook on a Celigo
               APIs connection. In the four runs whose lookup request was refused first, the
               entry held `data` (the lookup's record), the bookkeeping members of any returned
               record, and `errors` with one object: `code` 401 (a number), `source`
@@ -188,8 +187,8 @@ PageProcessor:
               response-mapped field, and the run counted no error for the step. In the two runs
               whose lookup request was answered on its first attempt, the entry's `errors` was
               `[]`.
-              Verified live 2026-12-05 in further flow runs of an HTTP lookup with this hook. On
-              a Celigo File storage connection, the entry of a lookup refused first held `data`
+              In further flow runs of an HTTP lookup with this hook, on
+              a Celigo File storage connection the entry of a lookup refused first held `data`
               (the lookup's record) and `errors` with one object of the same eleven members,
               its `message` `{"message":"Unauthorized"}` and `resolved` true. On a Celigo APIs
               connection, in one run each: the entry of a lookup refused first that then found
@@ -217,10 +216,9 @@ PageProcessor:
               One run of an HTTP import on a Celigo APIs connection, the import carrying a
               `postSubmit` hook as well: its request was refused first too, and the written
               record's entry held `statusCode` 200, `id`, `_json`, `_headers`, `recordId` and an
-              empty `errors` array in this hook. Not run: a lookup step of an API or a Tool, and
-              a refusal recovered on any other connection.
+              empty `errors` array in this hook.
             - |-
-              Verified live 2026-11-14 in flow runs of an HTTP import, three records with one
+              In flow runs of an HTTP import, three records with one
               answered 404: with `proceedOnFailure` unset, both arrays held the two written
               records; with `proceedOnFailure: true` they held all three. The written records'
               entries held `statusCode` (200), `id`, `_json`, `_headers` and `recordId`, and no
@@ -241,16 +239,16 @@ PageProcessor:
               data is edited to carry the field the hook reads and then retried — the hook passes
               and the record continues to the next step. To fail a lookup on "no match" so that a
               retry runs the lookup again, raise the error from the lookup's `preSavePage` hook or
-              an HTTP `successPath` instead (stage `page_processor_export`). Verified live
-              2026-11-06 on a lookup with this hook, one-to-one and one-to-many: the retried
+              an HTTP `successPath` instead (stage `page_processor_export`). On a lookup
+              with this hook, one-to-one and one-to-many, the retried
               error's message carried the original lookup reply, the connection's debug log showed
               no new request, and after the retry data was edited the retry passed the hook and
-              reached the next import; the same day a `preSavePage` error and a `successPath`
+              reached the next import; a `preSavePage` error and a `successPath`
               error on that lookup were each retried with a new lookup request and a fresh reply.
             - |-
-              Seen on an HTTP import step of a flow; not run on a lookup step, or on a step of
-              an API or a Tool. A check that must stop one record and let the rest of its page
-              continue is not written in this hook: a `throw` here stops the whole page, and the
+              A check that must stop one record and let the rest of its page
+              continue is not written in this hook: on an HTTP import step of a flow, a `throw`
+              here stops the whole page, and the
               number of errors it leaves is the size of the page, not the number of records the
               check fails. Fail
               the record where one record can fail, and name it in the message by a field that
@@ -259,7 +257,7 @@ PageProcessor:
               the source export's `preSavePage` (the record in `newErrorsAndRetryData`), or, for a
               check on what a lookup returned, the lookup's own `preSavePage` or `successPath`
               (the previous item).
-              Verified live 2026-12-05 in flow runs with this hook on an HTTP import step. A hook
+              In flow runs with this hook on an HTTP import step, a hook
               that threw inside its loop for one record of a page of six left six open errors on
               the step, one per record, each `script_error`, source `post_response_map_hook`, with
               the one thrown message ("Error: Ship method is missing for page record 4"), at retry
@@ -284,7 +282,7 @@ PageProcessor:
               `source`. The hooked step itself and the steps before it preview, and a flow test
               run and a real run run the hook and deliver the record, so read what reaches the
               later steps from a test run. The same hook on an HTTP import, which has a
-              connection, did not cause it (live, 2026-11-27).
+              connection, did not cause it.
           properties:
             function:
               type: string

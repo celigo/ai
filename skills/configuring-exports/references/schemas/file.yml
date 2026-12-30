@@ -2324,10 +2324,10 @@ File:
           its name: `equals` for a fixed name, `startswith` when the name carries a date or run
           suffix.
         - |-
-          Live-verified 2026-11-12 with previews of a Celigo Storage folder export — every
+          These rules hold in previews of a Celigo Storage folder export — every
           operator, unit and refusal above, the accepted rules selecting the files they
           describe, as `filename` and `filesize` rules also did on a Google Drive folder — and
-          with saves of FTP and S3 exports: every operator, and the `fileName`, modified-time,
+          in saves of FTP and S3 exports: every operator, and the `fileName`, modified-time,
           `matches`, capitals and `filesize`-value refusals.
     backupPath:
       type: string
@@ -2500,7 +2500,7 @@ File:
           (source `resource`); an `id` that is not a 24-character hex ObjectId fails with 422
           `directory_id_invalid_format`; and with `pathMode: relativePath` a path in
           `http.relativeURI` that does not exist fails with 422 `storage_path_not_found`
-          "Directory path '<path>' not found in Celigo Storage." Live-verified 2026-11-06 through
+          "Directory path '<path>' not found in Celigo Storage." These are the answers of
           POST /v1/connections/{_id}/export.
       properties:
         pathMode:

@@ -599,11 +599,10 @@ NetsuiteDistributed:
                   - |-
                     The record metadata lists a custom field of a transaction's billing or shipping
                     address under the address's prefix — `bill<field id>`, `ship<field id>`, as in
-                    `billcustrecord1399` — beside the standard `billaddr1` / `shipcity` ids (read
-                    2026-12-19 for a sales order, an invoice and a cash sale). A body row to one of
+                    `billcustrecord1399` — beside the standard `billaddr1` / `shipcity` ids (for a
+                    sales order, an invoice and a cash sale). A body row to one of
                     those ids saved the record with the standard address fields written and the
-                    custom field left out, with no error (observed 2026-12-19, each saved record
-                    read back). Adds: a sales order, an invoice and a cash sale on `restletVersion`
+                    custom field left out, with no error. Adds: a sales order, an invoice and a cash sale on `restletVersion`
                     `suiteapp2.0`, `suiteapp1.0` and `suitebundle`; an estimate, a credit memo and a
                     purchase order with no `location` row on `suiteapp2.0`. Updates: an existing
                     sales order on all three versions — on `suiteapp2.0` and `suitebundle` the
@@ -703,8 +702,8 @@ NetsuiteDistributed:
                   (the guidance says what was probed).
                 x-celigo-ai-guidance:
                   - |-
-                    Not a create-only flag. Live-verified on a `customer` import with `operation:
-                    addupdate` whose `internalIdLookup` found the record: rows with `immutable: true`
+                    Not a create-only flag. On a `customer` import with `operation:
+                    addupdate` whose `internalIdLookup` found the record, rows with `immutable: true`
                     were written on the update — on `restletVersion` `suiteapp2.0`, `suiteapp1.0` and
                     `suitebundle` alike — while a row with `conditional.when: record_created` left the
                     record's value in place. For "set this field only when the record is created", put
@@ -728,7 +727,7 @@ NetsuiteDistributed:
                   lookup row's own `extract: ""` does not skip it.
                 x-celigo-ai-guidance:
                   - |-
-                    Live-verified on a `salesorder` add through one-record virtual imports: a body
+                    On a `salesorder` add through one-record virtual imports, a body
                     row whose extract rendered empty — an absent source field, and a Handlebars
                     `{{#if …}}{{else}}{{gateway}}{{/if}}` taking its empty branch alike — through a
                     static-map lookup and through a `searchField` / `operator` lookup, each with
@@ -857,8 +856,8 @@ NetsuiteDistributed:
                     * `mainaddress` / `returnaddress` — the address
                       subrecords of a Location and of a Subsidiary;
                       `shippingaddress` — of a Subsidiary. The
-                      account's record type list (`subRecordConfig`,
-                      read 2026-12-19) gave these to those record
+                      account's record type list (`subRecordConfig`)
+                      gave these to those record
                       types and none to a transaction.
                     * `countdetail` — per-line detail on physical-
                       inventory counts.
@@ -870,8 +869,8 @@ NetsuiteDistributed:
                     but NOT a strict rule:
                     `celigo_inventorydetail` covers BOTH `inventorydetail` and
                     `componentinventorydetail` depending on the parent record,
-                    and the address triggers in the account's record type list (`subRecordConfig`,
-                    read 2026-12-19) are
+                    and the address triggers in the account's record type list (`subRecordConfig`)
+                    are
                     `celigo_address_main` ↔ `mainaddress`, `celigo_address_return` ↔ `returnaddress`
                     and `celigo_address_shipping` ↔ `shippingaddress`. The same pattern does not
                     give a billing row: `celigo_address_billing` ↔ `billingaddress` is in the list
@@ -888,13 +887,12 @@ NetsuiteDistributed:
                     `lists[].fields[].subRecordMapping`.
                   - |-
                     An address subrecord row on a transaction is outside the account's record type
-                    list (`subRecordConfig`, read 2026-12-19), which gives a sales order Inventory
+                    list (`subRecordConfig`), which gives a sales order Inventory
                     Detail on the item lines and gives no transaction an address row: such a row
                     matches no trigger listed for the record type, and what the mapping editor
                     shows or saves for an import carrying one was not observed. It is not the
                     default for an address field of a transaction: write one only when the request
-                    says the user asked for that row itself. Sent through the API (observed
-                    2026-12-19, each saved record read back): a body row `celigo_address_shipping`
+                    says the user asked for that row itself. Sent through the API, a body row `celigo_address_shipping`
                     with `recordType: shippingaddress`, `jsonPath: $` and nested rows under the
                     address's own field ids (`addr1`, `city`, `custrecord1399` — no `ship` prefix)
                     wrote what it held into the record's shipping address. Holding the whole
@@ -926,11 +924,11 @@ NetsuiteDistributed:
                     return authorization, transfer order or vendor bill.
                   - |-
                     A Location's main and return address are rows the account's record type list
-                    (`subRecordConfig`, read 2026-12-19) gives it: body rows `celigo_address_main`
+                    (`subRecordConfig`) gives it: body rows `celigo_address_main`
                     (`recordType: mainaddress`) and `celigo_address_return` (`recordType:
                     returnaddress`) with `jsonPath: $` and nested rows under the address's own
-                    field ids (`addr1`, `city`, `custrecord1399`). Observed 2026-12-19, each saved
-                    Location read back: an add with both rows wrote the standard fields, a
+                    field ids (`addr1`, `city`, `custrecord1399`). On a Location,
+                    an add with both rows wrote the standard fields, a
                     free-form text custom field and a List/Record custom field (`internalId:
                     true`) into both addresses on `restletVersion` `suiteapp2.0`, `suiteapp1.0` and
                     `suitebundle`; an update with both rows wrote them on all three; and an update
@@ -1190,12 +1188,11 @@ NetsuiteDistributed:
                   order line items, "addressbook" for address sublists); the mapping editor shows
                   the sublist by its label ("Items"), which is never the id.
 
-                  An `apply` sublist's lines are NetSuite's own, one for each open transaction of the record's
-                  customer that it can be applied to, and none can be added: on a credit memo and on a customer
-                  payment a mapped line that matched none failed the record with `SSS_INVALID_SUBLIST_OPERATION`.
+                  On a credit memo and on a customer payment, an `apply` sublist's lines are NetSuite's own, one
+                  for each open transaction of the record's customer that it can be applied to, and none can be
+                  added: a mapped line that matched none failed the record with `SSS_INVALID_SUBLIST_OPERATION`.
                   Each line holds the transaction's number in `refnum` and its internal id in `internalid` and in
-                  `doc`, and every invoice and journal entry line read `line` 0. The `credit` and `deposit`
-                  sublists, vendor payments and vendor credits were not run.
+                  `doc`, and every invoice and journal entry line read `line` 0.
                 x-celigo-ai-guidance:
                   - |-
                     To apply a credit memo, customer payment or customer refund, map one `apply` line per
@@ -1475,8 +1472,7 @@ NetsuiteDistributed:
                         for each mapped line whether the line was written at all. On a sales order
                         update on `suiteapp1.0` and `suitebundle` a source boolean with `dataType:
                         boolean` decided it the same way, and `hardCodedValue: "false"` with
-                        `dataType: boolean`, which left the line out on `suiteapp2.0`, did not. Other
-                        sublists and record types were not run.
+                        `dataType: boolean`, which left the line out on `suiteapp2.0`, did not.
                       x-celigo-ai-guidance:
                         - |-
                           `celigo_createline` is a per-line switch, not an update-only setting. On a
@@ -1503,8 +1499,7 @@ NetsuiteDistributed:
                           `suiteapp2.0`. A source boolean `false` with `dataType: boolean` skipped its
                           line on all three versions; `hardCodedValue: "false"` with no `dataType`,
                           `hardCodedValue: "true"` with `dataType: boolean`, and no Create Line row
-                          wrote the line on all three. A source boolean with no `dataType`, a source
-                          text, `"F"` and an add were not run on the two older versions.
+                          wrote the line on all three.
                         - |-
                           To change existing lines, key the lines (see `isKey`) and map no Create Line
                           row: on that sales order update keyed on `line`, a mapped line updated the
@@ -1578,15 +1573,15 @@ NetsuiteDistributed:
                     immutable:
                       type: boolean
                       description: |-
-                        The mapping editor's "Immutable (Advanced)" checkbox on a sublist row. Probed on a
-                        `customer` import's `addressbook` line on `suitebundle` and `suiteapp2.0`
-                        (`suiteapp1.0` was not run): the row was written on a line an update matched, so it
+                        The mapping editor's "Immutable (Advanced)" checkbox on a sublist row. On a
+                        `customer` import's `addressbook` line on `suitebundle` and `suiteapp2.0`,
+                        the row was written on a line an update matched, so it
                         is not a create-only flag there, and a line value NetSuite refused failed the
                         record with and without it.
                       x-celigo-ai-guidance:
                         - |-
-                          Live-verified on a `customer` import's `addressbook` sublist with `operation:
-                          addupdate`, the existing line matched by an `isKey` row: a line row with
+                          On a `customer` import's `addressbook` sublist with `operation:
+                          addupdate`, the existing line matched by an `isKey` row, a line row with
                           `immutable: true` was written on the update, and a line row with
                           `conditional.when: record_created` left the line's value in place — on
                           `suitebundle` and `suiteapp2.0` alike. For "set this column only when the record
@@ -1607,7 +1602,7 @@ NetsuiteDistributed:
                         skip it.
                       x-celigo-ai-guidance:
                         - |-
-                          Live-verified on a `salesorder` add through one-record virtual imports: an
+                          On a `salesorder` add through one-record virtual imports, an
                           `item` line's location row whose extract was absent, with a static-map
                           lookup carrying `allowFailures: true` and a `default`, left the line's
                           location empty with this flag on; with the flag off the same row went
@@ -1890,7 +1885,7 @@ NetsuiteDistributed:
                           `when: record_updated` on an `add`-only operation is rejected
                           per-record on body rows (`The mapping condition:"record_updated"
                           not supported for the operation`) but was NOT rejected on sublist
-                          rows in live verification. Do not rely on that tolerance — use
+                          rows. Do not rely on that tolerance — use
                           `when: record_updated` only on operations that can update
                           records (`addupdate` / `update`).
                         - |-
@@ -1952,10 +1947,10 @@ NetsuiteDistributed:
                   - |-
                     A customer's address book is written by list rows: a list with `generate: addressbook`
                     whose field rows carry the address's own field ids (`addr1`, `city`, `label`,
-                    `defaultbilling`, `custrecord1399`). A customer's record metadata (read 2026-12-19)
+                    `defaultbilling`, `custrecord1399`). A customer's record metadata
                     lists them as `addressbook[*].<field id>`, and as `_billing_addressbook[*].<field id>`
                     and `_shipping_addressbook[*].<field id>`, stored under lists of those two ids.
-                    Observed 2026-12-19, each saved record read back: a customer add with two `addressbook`
+                    A customer add with two `addressbook`
                     lines held the standard fields, a free-form text custom field of the address and a
                     List/Record one (`internalId: true`) in both lines on `restletVersion` `suiteapp2.0`,
                     `suiteapp1.0` and `suitebundle`; with the `_billing_addressbook` and
@@ -1969,7 +1964,7 @@ NetsuiteDistributed:
                     observed. Not observed either: a contact, prospect, partner or employee; a vendor's
                     or a lead's record metadata; a mandatory address custom field.
                   - |-
-                    On a customer update (observed 2026-12-19), an `addressbook` list with an `id` row — the
+                    On a customer update, an `addressbook` list with an `id` row — the
                     record metadata's `addressbook[*].id`, no `isKey` — that held the id of one of the
                     customer's lines changed that line in place, the custom fields written and the standard fields it sent
                     changed, on `suiteapp2.0`, `suiteapp1.0` and `suitebundle` (which line a mapped line

@@ -29,7 +29,7 @@ Policy:
       policy, even when the named tool, prompt, or resource does not exist, and one
       sent after the allowance is used up is refused with 429 and JSON-RPC -32004;
       `initialize`, `tools/list`, `prompts/list`, and `resources/list` are never
-      counted or rejected (all live-verified).
+      counted or rejected.
     - |-
       Bearer API-token traffic is evaluated by `endpoint`-keyed rate limits and by
       quotas only; a `consumer`-keyed rate limit applies to OAuth end users, each
