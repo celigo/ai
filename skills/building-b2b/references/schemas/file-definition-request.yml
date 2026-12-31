@@ -14,7 +14,6 @@ Request:
     - rules
   allOf:
     - $ref: "../filedefinition-schemas/base.yml#/FileDefinitionBase"
-  # The server refuses a fixed-width create or PUT without these two (422, live probe).
   if: { properties: { format: { const: fixed } }, required: [format] }
   then:
     required: [fixed]

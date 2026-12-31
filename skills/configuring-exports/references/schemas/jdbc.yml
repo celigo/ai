@@ -57,8 +57,6 @@ JDBC:
     - query
   properties:
     formType:
-      # Nullable: the UI persists an explicit null until a mode is picked;
-      # null means the 'sql' default.
       type: [string, 'null']
       enum:
         - sql
@@ -170,7 +168,6 @@ JDBC:
           description: Columns to return; an empty list selects all columns.
           examples: [["id", "name", "total"]]
         filter:
-          # Stored as the platform's structured filter object, never a string.
           x-celigo-agent:
             - filter
           description: |-

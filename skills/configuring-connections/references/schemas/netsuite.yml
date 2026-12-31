@@ -28,8 +28,6 @@ NetSuite:
         - token-auto
         - oauth
       x-celigo-deprecated-enum-values:
-        # `basic` is kept in source (existing connections may still report it) but stripped from
-        # the published bundle: new basic connections are rejected by the API (TBA-only WSDLs).
         - basic
       x-enumDescriptions:
         basic: Legacy email and password authentication (not recommended for new connections).
@@ -341,7 +339,3 @@ NetSuite:
               restlets: NetSuite RESTlet access.
               rest_webservices: NetSuite REST web services access.
           examples: [["restlets", "rest_webservices"]]
-  # The per-authType conditional requireds live in request.yml's type=netsuite branch (not here):
-  # jdbc connections embed this same subdoc for NetSuite JDBC auth, and the connection-form rules
-  # (e.g. token-auto requiring account) do not apply there. The form's tokenAccount/tokenEnvironment
-  # map to account/environment on save.

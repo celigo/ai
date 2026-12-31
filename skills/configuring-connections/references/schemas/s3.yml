@@ -101,10 +101,6 @@ S3:
         `as2._tpConnectorId` on the other partner transports; a top-level `_tpConnectorId` on
         the connection body is not stored. Omit for a standalone S3 connection.
       examples: ["66a1b2c3d4e5f60718293a4b"]
-  # Conditional requireds are both API-verified (422 missing_required_field) and mirror the
-  # connection form (see x-celigo-ui-override). Stack-style top-level if/then/else; GitBook ignores
-  # it, downstream consumers get accurate validation.
-  # Rule: awsIam needs _iClientId; accesskey (and the default, absent authType) need accessKeyId + secretAccessKey.
   if:
     properties:
       authType:

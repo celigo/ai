@@ -182,7 +182,6 @@ Salesforce:
         Required by the connection form, but only shown (and only applicable) when
         autoRecoverRateLimitErrors is true and no concurrency is borrowed from another connection.
         The API does not enforce it and defaults it to 5.
-  # jwtBearerToken flow requires username (connection form rule) — top-level if/then, no allOf.
   if:
     properties:
       oauth2FlowType:

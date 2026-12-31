@@ -17,8 +17,6 @@ Wrapper:
         function in the wrapper's execution context; names are case-sensitive.
       examples: ["getOrdersFromWooCommerce", "processItemShipmentExport", "exportData"]
     configuration:
-      # Empty-array stubs accepted: the server writes the empty-array form when no
-      # settings exist. A POPULATED array is still rejected (deliberately left failing).
       oneOf:
         - type: object
           additionalProperties: true

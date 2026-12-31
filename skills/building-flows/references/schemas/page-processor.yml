@@ -297,10 +297,6 @@ PageProcessor:
     setupInProgress:
       type: boolean
       description: When true, the processor's configuration is still being set up in the UI and the step is not yet runnable.
-  # Placeholder steps: the flow builder saves un-configured steps as
-  # {setupInProgress: true} (optionally with a stub responseMapping) carrying no type
-  # or resource reference yet — the server accepts and round-trips these.
-  # All requireds are gated on the step not being a placeholder.
   if:
     properties:
       setupInProgress:
@@ -309,7 +305,6 @@ PageProcessor:
   then: {}
   else:
     required: [type]
-    # Conditional requireds by type — nested if/else-if (no allOf), stack-style.
     if:
       properties:
         type:

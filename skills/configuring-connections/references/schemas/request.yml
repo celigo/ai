@@ -143,7 +143,6 @@ Request:
             there are no wildcards. Present when `type` is `custom`; a `custom` connection with
             the field omitted or empty has no Celigo Storage access.
           examples: [["/Reports/", "/Inbound/EDI/"], ["/"]]
-      # The server's cross-field rules (422 invalid_access_scope), nested else-if, stack-style.
       if: { properties: { type: { const: full } }, required: [type] }
       then:
         properties:
@@ -394,7 +393,6 @@ Request:
         - $ref: './pgp.yml#/PGP'
     ssl:
       $ref: './ssl.yml#/SSL'
-    # Connection type-specific config objects — supply the one matching `type`.
     netsuite:
       description: Present when `type` is `netsuite`.
       allOf:
@@ -459,10 +457,6 @@ Request:
   required:
     - name
     - type
-  # The config object matching `type` must be supplied. Nested if/else-if (no allOf), stack-style.
-  # The netsuite branch also carries the per-authType form requireds (they live here, scoped to
-  # type=netsuite, because jdbc connections embed a `netsuite` auth subdoc the form rules don't
-  # apply to — live jdbc connections store token-auto without an account).
   if: { properties: { type: { const: netsuite } }, required: [type] }
   then:
     required: [netsuite]
@@ -525,9 +519,6 @@ Request:
                 if: { properties: { type: { const: as2 } }, required: [type] }
                 then: { required: [as2] }
                 else:
-                  # filesystem runs on a Celigo Agent: the API requires a binding (422 "The file
-                  # system connection requires Agent") — a single agent (_agentId) or an agent
-                  # group (_agentGroupId); the connection form writes one and omits the other.
                   if: { properties: { type: { const: filesystem } }, required: [type] }
                   then:
                     required: [filesystem]
@@ -542,9 +533,6 @@ Request:
                         if: { properties: { type: { const: jdbc } }, required: [type] }
                         then:
                           required: [jdbc]
-                          # A binding is API-enforced for the agent + activedirectory jdbc types (POST
-                          # 422 agent_mode_only): a single agent (_agentId) or an agent group
-                          # (_agentGroupId). Request-only (cross-level), matching filesystem.
                           if:
                             properties: { jdbc: { properties: { type: { enum: [agent, activedirectory] } }, required: [type] } }
                             required: [jdbc]
@@ -556,9 +544,6 @@ Request:
                           else:
                             if: { properties: { type: { const: wrapper } }, required: [type] }
                             then:
-                              # _stackId required on create only (form-mirror) — the API accepts a
-                              # wrapper without it (POST 201). Not in the shared/response
-                              # schema because connector-managed wrappers (with _connectorId) omit it.
                               required: [wrapper]
                               properties:
                                 wrapper:

@@ -14,10 +14,6 @@ Salesforce:
       - `idLookup`: Configuration for looking up existing records
       - `upsert`: Configuration for upsert operations (when operation is "upsert")
       - And other operation-specific properties as needed
-  # Requireds are conditional (see the if/then chain at the end of this schema):
-  # blob configs (attachment / contentVersion) carry operation but no api and skip the
-  # operation→idLookup/upsert rules; server bookkeeping also writes stub `salesforce`
-  # objects ({lookups:[]} / {}) onto imports of every adaptorType.
   properties:
     lookups:
       description: |
@@ -2052,15 +2048,6 @@ Salesforce:
               integration and synchronization with third-party external systems.
       description: |-
         Salesforce ContentVersion record written by the import — a specific version of a content item in Salesforce Files. Each modification produces a new version, and all versions of a document are linked through `contentDocumentId`.
-  # Shape → requireds. Nested if/else-if (no allOf), stack-style.
-  # Branch 1: blob configs (attachment / contentVersion) — operation only; no api, and
-  #   the operation→idLookup/upsert rules do not apply (the blob record carries its own
-  #   identifiers; the current server accepts blob upserts without them).
-  # Branch 2: server-written bookkeeping stubs — no requireds. Stub keys are {lookups}
-  #   plus `api`, which the server defaults to "rest" on some stubs, so its presence
-  #   alone does not indicate a user-authored config.
-  # Branch 3: real record configs — operation + api, then operation → matching config
-  #   (update/delete/addupdate share one branch because their requirements are identical).
   if:
     anyOf:
       - required: [attachment]

@@ -987,7 +987,6 @@ NetSuite:
             the pre map, post map, and post submit hooks.
         cLocked:
           type: object
-          # TODO(verify): 0 occurrences across all stored exports (restlet/distributed/top-level); semantics unverified
           description: Lock state that prevents modification of the configuration when set.
       description: |-
         Configuration for `restlet` exports. Identifies the RESTlet script that retrieves data
@@ -1163,7 +1162,6 @@ NetSuite:
               print: Triggers when a print action is performed on a record.
               email: Triggers when an email action is performed on a record.
         qualifier:
-          # No object form: the previous 'type: object' matched no stored document.
           type: [array, string, 'null']
           description: |-
             Field-specific qualification criteria the SuiteApp evaluates against the record before
@@ -1351,7 +1349,6 @@ NetSuite:
         real-time, event-driven exports when records change. Define the record type to listen
         to and the execution contexts and operations that trigger it.
     getList:
-      # Array, not object.
       type: array
       description: |-
         Configuration for `getList` exports — a list of record references, each retrieving one

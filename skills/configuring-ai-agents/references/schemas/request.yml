@@ -11,11 +11,6 @@ Request:
     - name
   allOf:
     - $ref: './base.yml#/ImportBase'
-  # _connectionId is waived for the connection-less flavors, recognized either by an explicit
-  # adaptorType or by the presence of the flavor's config subdoc (the server infers the
-  # adaptorType from that subdoc when it is omitted). `topic` counts only with its `_topicId`:
-  # a `topic` object without one and without an adaptorType is not read as a publisher, and the
-  # API asks for `_connectionId`. Every other import still requires it.
   if:
     anyOf:
       - required: [adaptorType]
@@ -30,17 +25,12 @@ Request:
           topic:
             required: [_topicId]
   then:
-    # Event Streams publisher: the API refuses a TopicImport without topic._topicId
-    # (422 missing_required_field), with or without `topic`.
     if: { properties: { adaptorType: { const: TopicImport } }, required: [adaptorType] }
     then:
       required: [topic]
       properties:
         topic:
           required: [_topicId]
-    # A guardrail or AI agent import saved without its configuration object is refused: the save
-    # asks for guardrail.type, or for the AI agent's model. Each rule is keyed on the missing
-    # object, so a body that carries it still reaches the code-execution rule.
     else:
       if:
         properties: { adaptorType: { const: GuardrailImport } }
@@ -53,8 +43,6 @@ Request:
           required: [adaptorType]
           not: { required: [aiAgent] }
         then: { required: [aiAgent] }
-        # AI agent code execution runs only on BYOK credentials: without a `_connectionId` the save
-        # succeeds but the agent fails when it runs.
         else:
           if:
             not: { required: [_connectionId] }
@@ -95,13 +83,9 @@ Request:
                                       not: { const: codeExecution }
   else:
     required: [_connectionId]
-    # NetSuite REST APIs reuse the `http` object on a netsuite connection; `nsDomainType` picks
-    # the host and is 422-required ("Path `nsDomainType` is required.").
     if: { properties: { adaptorType: { const: NetSuiteHTTPImport } }, required: [adaptorType] }
     then: { required: [http, nsDomainType] }
     else:
-      # Cloud file providers add a location rule keyed on `assistant` (the import-level field
-      # the provider forms set). Form-derived: the API saves either shape without a directory.
       if: { properties: { assistant: { const: azuredatalakestoragegen2 } }, required: [assistant] }
       then:
         x-celigo-ui-override: >-

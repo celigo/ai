@@ -380,14 +380,7 @@ HTTP:
             - jwtbearer
             - awsiam
           x-celigo-deprecated-enum-values:
-            # `jwt` is the legacy JWT auth type, superseded by `jwtbearer`. Kept in source (older
-            # connections may still report it) but stripped from the published bundle: the HTTP
-            # connection form no longer offers it (the Auth type dropdown lists jwtbearer, not jwt).
-            # New consumers should use jwtbearer.
             - jwt
-            # `specific` is an API-only auth type exposed by no connection form (absent from the
-            # http/httpFramework/graphql/salesforce form defs and the connection field definitions).
-            # Kept in source for any record that may still carry it; stripped from publish.
             - specific
           x-enumDescriptions:
             custom: No built-in auth; credentials are placed in headers or encrypted fields.
@@ -797,11 +790,6 @@ HTTP:
                 - 200
         jwt:
           $ref: './jwt.yml#/JWT'
-      # auth.type credential matrix — else-if (no allOf).
-      # basic/digest/wsse -> basic.username+password; token -> token.token; cookie -> cookie.uri;
-      # jwtbearer -> jwt.signatureMethod+payload (+secret for hmac-*, +privateKey for rsa/ps/es);
-      # oauth1 -> oauth.oauth1.signatureMethod+consumerKey+accessToken (+consumerPrivateKey for rsa-*,
-      # +consumerSecret+tokenSecret otherwise). oauth/custom/specific have no API-enforced auth requireds.
       if:
         properties:
           type:
@@ -1385,12 +1373,6 @@ HTTP:
           - vendor_central
     required:
       - type
-  # Amazon types reject the POST with 422
-  # ("Expected field: marketplaceId/sellingRegion to be present") unless both are set under unencrypted.
-  # Else-if chain (no allOf): Amazon types require the unencrypted marketplace fields; otherwise
-  # auth.type awsiam requires _iClientId (API-enforced: 422 missing_required_field, and the referenced
-  # iClient is validated on save — see _iClientId). The auth.type credential matrix is a separate
-  # if/then/else inside the `auth` object (above).
   then:
     required:
       - unencrypted

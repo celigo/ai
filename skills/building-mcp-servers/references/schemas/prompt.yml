@@ -83,8 +83,6 @@ Prompt:
       items:
         $ref: '#/PromptMessage'
     mockInput:
-      # Accepted on write and returned on GET; non-object values -> 422 "Prompt mockInput
-      # must be a plain object mapping argument names to sample values."
       type: object
       description: |
         Sample argument values used to preview / test-run the prompt in the

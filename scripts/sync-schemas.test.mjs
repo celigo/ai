@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { gitIas, planSync, readSkillFiles } from "./sync-schemas.mjs";
-import { parseBlocks } from "./yaml-blocks.mjs";
+import { parseBlocks, stripComments } from "./yaml-blocks.mjs";
 
 const EXPORT = "specs/v1/export/components/schemas";
 const TP = "specs/v1/tradingpartnerconnector/components/schemas";
@@ -211,6 +211,107 @@ test("refuses to strip canon from a file with YAML the outline can't place", () 
 	});
 	assert.deepEqual(result.errors, [
 		`${SKILL}/schemas/request.yml: source ${EXPORT}/request.yml has x-celigo-canon and YAML the stripper can't outline (line 3)`,
+	]);
+});
+
+test("deletes comments from the files it writes, as the public bundles drop them", () => {
+	const result = plan({
+		synced: { [`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml` },
+		tree: {
+			[`${EXPORT}/request.yml`]: [
+				"# Maintainer note",
+				"Request:",
+				"  allOf:",
+				"    # the shared part",
+				"    - $ref: './base.yml#/ExportBase' # see base",
+				"  description: |",
+				"    # Heading kept",
+				"",
+			].join("\n"),
+			[`${EXPORT}/base.yml`]: "ExportBase:\n  type: object # always\n",
+		},
+	});
+	assert.deepEqual(result.errors, []);
+	assert.equal(
+		result.files.get(`${SKILL}/schemas/request.yml`),
+		"Request:\n  allOf:\n    - $ref: './base.yml#/ExportBase'\n  description: |\n    # Heading kept\n",
+	);
+	assert.equal(result.files.get(`${SKILL}/schemas/base.yml`), "ExportBase:\n  type: object\n");
+});
+
+test("refuses to strip comments from a file with YAML the outline can't place", () => {
+	const result = plan({
+		synced: { [`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml` },
+		tree: { [`${EXPORT}/request.yml`]: "Request: # note\n  properties:\n    ? complex\n    kind:\n      type: string\n" },
+	});
+	assert.deepEqual(result.errors, [
+		`${SKILL}/schemas/request.yml: source ${EXPORT}/request.yml has a comment and YAML the stripper can't outline (line 3)`,
+	]);
+});
+
+test("refuses a file holding a # it can't place as a comment or as text", () => {
+	const result = plan({
+		synced: { [`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml` },
+		tree: { [`${EXPORT}/request.yml`]: "Request:\n  description: |\n# note\n  type: object\n" },
+	});
+	assert.deepEqual(result.errors, [
+		`${SKILL}/schemas/request.yml: source ${EXPORT}/request.yml has a # in YAML the stripper can't outline (line 3)`,
+	]);
+});
+
+test("refuses a source that starts with a byte-order mark, and never strips past an indent YAML reads as text", () => {
+	const result = plan({
+		synced: { [`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml` },
+		tree: { [`${EXPORT}/request.yml`]: "\uFEFFRequest:\n  type: object\n" },
+	});
+	assert.deepEqual(result.errors, [
+		`${SKILL}/schemas/request.yml: source ${EXPORT}/request.yml has a byte-order mark at the start of the file: YAML the stripper can't outline (line 1)`,
+	]);
+	const shapes = ["\uFEFFa: |2\n  ## text\n", "\uFEFFa: >\n k: #", "\u00A0a: |2\n  ## text\n", "x:\n  \u00A0a: |2\n    ## text\n", '\u00A0\n - "a\n   b #c" # d\n'];
+	for (const text of shapes) {
+		assert.equal(stripComments(text), text, JSON.stringify(text));
+		assert.notDeepEqual(parseBlocks(text).unresolved, [], JSON.stringify(text));
+	}
+	// Past the start of the file, a byte-order mark is text, and so is a # right after it.
+	assert.equal(stripComments("a: x\n  \uFEFF# text\n"), "a: x\n  \uFEFF# text\n");
+});
+
+test("refuses a comment line whose deletion would let a line of only spaces join the block scalar above", () => {
+	const result = plan({
+		synced: { [`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml` },
+		tree: { [`${EXPORT}/request.yml`]: "Request:\n  description: |\n    text\n  # note\n      \n  type: object\n" },
+	});
+	assert.deepEqual(result.errors, [
+		`${SKILL}/schemas/request.yml: source ${EXPORT}/request.yml has a comment line followed by a line that holds only spaces, which would join the block scalar above once the comment is deleted: YAML the stripper can't outline (line 4)`,
+	]);
+	const shapes = [
+		"a: |\n  t\n# c\n    \n",
+		"a: >\n  t\n# c\n    \nb: 1\n",
+		"a: |-\n  t\n# c\n    \n",
+		"b: |1\n#\n \t",
+		"a: |\n  t\n# c\n\n# d\n     \nb: 1\n",
+		"a:\n  b: |\n    t\n   # c\n       \n  d: 1\n",
+	];
+	for (const text of shapes) {
+		assert.equal(stripComments(text), text, JSON.stringify(text));
+	}
+	// No deeper than the text's indent, or below a keep-chomped scalar, the line joins nothing.
+	assert.equal(stripComments("a: |\n  t\n# c\n  \nb: 1\n"), "a: |\n  t\n  \nb: 1\n");
+	assert.equal(stripComments("a: |+\n  t\n# c\n     \nb: 1\n"), "a: |+\n  t\nb: 1\n");
+});
+
+test("refuses a file that still holds a # once stripped, even when the source outline missed it", () => {
+	const tree = { [`${EXPORT}/request.yml`]: "Request:\n  ? key # note\n  : value\n" };
+	const ias = {
+		ref: "test-ref",
+		has: (path) => Object.hasOwn(tree, path),
+		read: (path) => tree[path],
+		outline: () => parseBlocks("Request:\n  type: object\n"),
+		isPublished: () => true,
+	};
+	const map = { synced: { [`${SKILL}/schemas/request.yml`]: `${EXPORT}/request.yml` }, referenced: {}, editorial: {}, quarantined: {} };
+	assert.deepEqual(planSync({ map, ias, localFiles: new Map() }).errors, [
+		`${SKILL}/schemas/request.yml: source ${EXPORT}/request.yml has a # in YAML the stripper can't outline (line 2 once stripped)`,
 	]);
 });
 

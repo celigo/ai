@@ -1058,16 +1058,6 @@ Salesforce:
               - parentField
               - referencedFields
               - sObjectType
-  # Flavor gating:
-  # - `type: distributed` docs carry `distributed` + `sObjectType`.
-  # - Listeners saved from the integrator.io form carry no `salesforce.type` (the
-  #   real-time form does not write it): a `distributed` object with no `type` at all
-  #   still runs, so its presence alone selects the distributed flavor.
-  # - Blob file exports carry `id` (+ `sObjectType`) and no `soql` even when a stray
-  #   `type: soql` is present, so `soql` must not be demanded for them.
-  # - Metadata-only stubs (`{metadata: ...}` written onto non-Salesforce exports)
-  #   carry no flavor keys; requiring `type`/`soql` on them would reject server-written
-  #   documents, so the soql-flavor requireds are stub-gated.
   if:
     properties:
       type:

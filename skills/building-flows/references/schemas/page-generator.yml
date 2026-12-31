@@ -99,10 +99,6 @@ PageGenerator:
       Page generators are the entry points of a flow that retrieve data from source systems.
       They can be scheduled independently or inherit the flow's schedule, and multiple generators
       can run in parallel if configured.
-  # Placeholder generators: the flow builder saves un-configured sources as
-  # {setupInProgress: true} without an export reference; the server accepts and
-  # round-trips these. _exportId is required only for
-  # configured (non-placeholder) generators.
   if:
     properties:
       setupInProgress:

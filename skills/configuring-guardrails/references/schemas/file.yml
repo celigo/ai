@@ -736,8 +736,6 @@ File:
           description: Provider-native ID of the storage root the backup relative path resolves against; set when pathMode is relativePath.
           examples: ["1qU1hvFarBFMb4-twqKm1rR5o_6j9vs9g"]
 
-  # Live-verified 2026-10-28: the save rejects `type: xml` without `xml.body`
-  # (422 missing_required_field); `json.body` has no such rule.
   if:
     properties:
       type:

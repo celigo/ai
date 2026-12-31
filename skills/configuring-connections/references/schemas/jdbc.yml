@@ -195,26 +195,6 @@ JDBC:
         `ssl.enabled` in the same body. `false` is stored only together with `ssl.cert`;
         otherwise it clears the stored flag.
       examples: [true]
-  # API requireds are enforced via 422 on connection POST.
-  # The named entries that some types need inside `properties` are required by the validator but
-  # documented in prose, not encoded, since only the presence of `properties` was verified:
-  #   netsuitejdbc → AccountID + ServerDataSource (422 missing_name until both present)
-  #   db2 → AuthScheme;  workday → tenant/connectionType/authScheme;  activedirectory → LDAPVersion/BaseDN
-  # oracle:thin: host is required only for customjdbc (422 missing host); authType==wallet (NSAW/Oracle
-  # Wallet) removes host and requires wallet+serviceName. Wallet auth nests inside the oracle:thin branch.
-  # databricks needs only host (POST 201 with host alone).
-  # workday `user`+`password` are API-enforced (POST 422 "Expected field:
-  # user/password to be present"), so they're encoded as unconditional requireds on the workday branch.
-  # Form-stricter-than-API additions (x-celigo-ui-override): the form requires `password` and `port`
-  # for activedirectory — the API creates an activedirectory connection without them and
-  # auto-defaults the port, but the form requires them, so they're encoded to mirror the form.
-  # `agent` and `activedirectory` additionally require an on-premise binding — a connection-level
-  # `_agentId` or an agent group's `_agentGroupId` (POST 422 "The JDBC connection requires Agent.
-  # Expected field: _agentId to be present" with neither) — the activedirectory
-  # `host`+`user`+`properties` requireds are likewise API-enforced. The binding is cross-level, so
-  # encoded in request.yml's jdbc branch (when jdbc.type is agent/activedirectory) rather than this
-  # per-config schema.
-  # Per-type conditional requireds mirror the connection form — nested if/else-if (no allOf).
   if:
     properties:
       type:
@@ -241,9 +221,6 @@ JDBC:
         - user
         - password
         - authType
-      # authType==wallet (NSAW/Oracle Wallet) removes host and requires wallet+serviceName;
-      # customjdbc requires host (422 missing host for customjdbc; wallet POST passed field
-      # validation without host).
       if:
         properties:
           authType:
@@ -308,8 +285,6 @@ JDBC:
                 - password
                 - properties
             else:
-              # databricks needs only host (POST 201 with host alone). Mirrors the generic
-              # JDBC form, which marks only host required.
               if:
                 properties:
                   type:

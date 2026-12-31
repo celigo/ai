@@ -107,8 +107,6 @@ Http:
         - file
         - blob
     formType:
-      # Server-enforced enum: values outside this set are rejected with a 422
-      # ("not a valid enum value for path `http.formType`").
       type: string
       enum:
         - http
@@ -1653,10 +1651,6 @@ Http:
       if: { properties: { method: { const: body } }, required: [method] }
       then: { required: [body] }
       else:
-        # token paging requires path AND pathLocation. The server defaults an omitted
-        # pathLocation to body (and most stored docs omit it), but declaring where the
-        # token is read from is enforced for new configs — a token that actually arrives
-        # in a header fails silently under the implicit default.
         if: { properties: { method: { const: token } }, required: [method] }
         then: { required: [path, pathLocation] }
         else:
@@ -1959,9 +1953,6 @@ Http:
           examples:
             - utf8
             - base64
-      # No successPath->successValues / failPath->failValues pairing: the paths are
-      # meaningful alone (a truthy-value check and error extraction — each field's
-      # guidance says what passes) and the value lists are optional refinements.
     _httpConnectorVersionId:
       type: string
       format: objectId
@@ -2039,5 +2030,3 @@ Http:
           `GET /v1/httpconnectors/{_id}/{_httpConnectorResourceId}/httpconnectorendpoints`, and
           `GET /v1/httpconnectors/{_id}/{_httpConnectorResourceId}/{_id}` for an endpoint's `method` and
           `relativeURI`.
-  # The file-mode rule (`type: file` outside an assistant form requires the export-level `file`
-  # object) lives on the request schema, where `file` is in scope — see request.yml.

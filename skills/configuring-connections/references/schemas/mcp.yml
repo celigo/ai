@@ -5,15 +5,6 @@ MCP:
     is "mcp". Lets Celigo call tools exposed by an external MCP server over HTTP. Authentication
     goes through the http sub-object, which reuses the HTTP auth config but accepts only the
     token, oauth, and custom auth types.
-  # Unlike http, an MCP connection requires an
-  # authentication type (422 "Authentication type is required"), so http and http.auth.type are
-  # required, and the type is validated to token/oauth/custom (422 "Authentication type basic is
-  # invalid" — enum narrowed below, not inherited from http.yml). token additionally requires
-  # http.auth.token.token (a connection with a static token POSTs 201; without one the API instead
-  # demands token.refreshMethod for a refresh flow). oauth/custom have no API-enforced credential
-  # requireds (both POST 201 with only the type; oauth also POSTs 201 with clientRegistration
-  # "preregistered" and no iClient, probed 2026-12-02); http._iClientId is form-derived — flagged on
-  # the field. Nested if/then/else inside the http object, no allOf.
   required:
     - serverURL
     - http
@@ -154,9 +145,6 @@ MCP:
             secret values must always be re-entered as a plaintext object on every `PUT`
             request — echoing `"******"` does not preserve the stored values; it overwrites
             them with the literal string `"******"` and breaks authentication.
-      # auth.type credential rule — else-if (no allOf).
-      # token -> auth.token.token; oauth -> _iClientId unless clientRegistration is automatic
-      # (form-derived); custom -> no extra requireds.
       if:
         properties:
           auth:
@@ -188,7 +176,6 @@ MCP:
           required:
             - auth
         then:
-          # clientRegistration "automatic" drops the iClient and rejects one (mcp_client_registration_conflict).
           if:
             properties:
               auth:

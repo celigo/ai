@@ -1,12 +1,3 @@
-# Guardrail-owned contract for the `guardrail` object. It mirrors the import spec's
-# GuardrailConfig field for field. Its AI-agent branch (GuardrailAiAgentConfig, below) is a copy
-# of the tool-bearing AiAgentConfig with two deliberate differences: it has no `tools` arrays,
-# which the server rejects on guardrails, and the settings a guardrail's run does not take from
-# the stored document say so and carry no per-model rule: its Gemini `thinkingConfig` (see its
-# canon record) and its OpenAI `reasoning`, which the run leaves out, and `output.verbose`, which
-# the run sends as `medium`. Keep the
-# shared fields (type, confidenceThreshold, pii, moderation, and the provider blocks) in step
-# with specs/v1/import/components/schemas/{guardrail,aiagent}.yml when either side changes.
 GuardrailConfig:
   type: object
   description: |-
@@ -605,10 +596,6 @@ GuardrailAiAgentConfig:
     resources:
       $ref: '../schemas/aiagent.yml#/McpResources'
     attachedKnowledgeBaseIds:
-      # Knowledge Fabric (integrator-models#4198, #4216). Live on production (2026-11-06): a real
-      # knowledge base attaches on POST/PUT and reads back on GET. Unlike the AI agent import, a
-      # guardrail create without the list stores nothing (no `default: []`). The PATCH rows live in
-      # import/paths/by-id.yml.
       type: array
       maxItems: 50
       uniqueItems: true
@@ -1298,8 +1285,6 @@ GuardrailAiAgentConfig:
                               type: string
                 resources:
                   $ref: '../schemas/aiagent.yml#/McpResources'
-  # Same provider→block chain as the AI agent import's AiAgentConfig: the instance-level
-  # `required` is what forces the provider's block to exist.
   if:
     properties:
       provider:

@@ -6,10 +6,6 @@ DynamoDB:
     uses (GetItem, PutItem, Query, Scan, etc.). The AWS region is resolved per table at request
     time, so no region is stored on the connection.
   required:
-    # Only aws (and its accessKeyId/secretAccessKey) are API-enforced — a POST missing any of them
-    # returns 422. targetConcurrencyLevel is form-required but NOT API-required (the server defaults
-    # it to 5), so it is documented via x-celigo-ui-override on the field rather than added here —
-    # adding it would out-strict the API and break the minimal create example.
     - aws
   properties:
     aws:
