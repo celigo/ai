@@ -69,7 +69,7 @@ Before creating new resources, always check what already exists:
 | Get connector schema (HTTP-based) | `get_schema` (`target='connector'` or `connector_openapi`) | Connector definition: auth, endpoints, params, pagination |
 | Get connector schema (app-based) | `get_schema` (`target='connector'`, `name` = connection `_id`) | Record types and fields for NetSuite/Salesforce/DB/etc. connections |
 | List environments | `list_environments` | The account's environments (Production, a sandbox, …); read-only here |
-| Delete a resource | `delete_resource` | Pass `resourceType` + `_id`. Dependency warnings arrive after the delete has happened, so ask the user first for anything you didn't create and check what uses it. Over MCP only storage items can be restored (`restore_storage_item`); anything else needs the Celigo UI or the CLI, and iClients and users can't be restored at all. |
+| Delete a resource | `delete_resource` | Pass `resourceType` + `_id`. Ask the user first for anything you didn't create. The platform refuses to delete a resource that others still use (422 `dependencies_not_deleted` with the dependents listed, or 409 `knowledge_base_in_use` for a knowledge base; nothing is deleted), so delete or detach those first. `storage-items` never report dependents, so check what uses a file or folder yourself. Deleting an iClient or a knowledge base waits for the user's confirmation, and neither can be restored. Over MCP only storage items can be restored (`restore_storage_item`); anything else that can be restored needs the Celigo UI, the CLI or the recycle bin API. |
 
 ## Error Triage Workflow
 
