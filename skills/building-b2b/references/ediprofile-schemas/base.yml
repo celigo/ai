@@ -57,7 +57,6 @@ EDIProfileBase:
         `controlNumber` removes it.
       examples: [1, 1001]
 
-    # --- X12-specific fields (fileType: edix12) ---
     isa01:
       type: string
       enum: ["00", "01", "02", "03", "04", "05"]
@@ -166,7 +165,6 @@ EDIProfileBase:
       description: X12 GS08 - Version/Release/Industry Identifier Code
       examples: ["004010", "005010"]
 
-    # --- EDIFACT-specific fields (fileType: edifact) ---
     unb010_0001:
       type: string
       enum: ["UNOA", "UNOB", "UNOC", "UNOD", "UNOE", "UNOF"]
@@ -207,8 +205,6 @@ EDIProfileBase:
         EDIFACT controlling agency code.
       examples: ["UN", "EC", "AA"]
 
-    # --- TRADACOMS-specific fields (fileType: tradacoms) ---
-    # Stored only on a tradacoms profile: an X12 or EDIFACT save drops them.
     stxSyntaxId:
       type: string
       description: TRADACOMS STX syntax identifier written to the interchange header.

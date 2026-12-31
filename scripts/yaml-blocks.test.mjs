@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isInternal, nodeAt, parseBlocks, refOf, stripInternal, stripKey } from "./yaml-blocks.mjs";
+import { isInternal, nodeAt, parseBlocks, refOf, stripComments, stripInternal, stripKey } from "./yaml-blocks.mjs";
 
 const yaml = (...lines) => `${lines.join("\n")}\n`;
 
@@ -348,6 +348,15 @@ test("stripKey deletes a sequence-valued entry, its items indented or at the key
 	assert.equal(stripKey(text, "x-celigo-hints"), yaml("A:", "  body:", "    type: string", "  hooks:", "    type: object"));
 });
 
+test("stripKey cuts a line of other white space with the value it continues", () => {
+	assert.equal(stripKey(yaml("A:", "  b: 1", "  x-celigo-canon: x", "   \u00A0", "  c: 2"), "x-celigo-canon"), yaml("A:", "  b: 1", "  c: 2"));
+});
+
+test("stripKey moves every dash on the line onto the next entry when the dash-line entry goes", () => {
+	assert.equal(stripKey(yaml("- - x-celigo-canon: foo", "    ab: 1"), "x-celigo-canon"), yaml("- - ab: 1"));
+	assert.equal(stripKey(yaml("a:", "  - - - x-celigo-canon: foo", "        ab: 1"), "x-celigo-canon"), yaml("a:", "  - - - ab: 1"));
+});
+
 test("stripKey takes a predicate and deletes every entry it accepts", () => {
 	const text = yaml("A:", "  x-celigo-hints: [sql]", "  x-celigo-ai-guidance: kept", "  b:", "    x-celigo-notes: gone", "    type: string");
 	const vendorOnly = (key) => key.startsWith("x-celigo-") && key !== "x-celigo-ai-guidance";
@@ -394,4 +403,170 @@ test("stripKey handles a cut on line 0, a lone root key, a first child, the end 
 	assert.equal(stripKey(`${yaml("A:", "  type: object", "  x-celigo-canon:", "    decision: x")}\n`, "x-celigo-canon"), yaml("A:", "  type: object"));
 	const anchored = yaml("A:", "  kind: &k", "    x-celigo-canon:", "      decision: x", "    type: string");
 	assert.equal(stripKey(anchored, "x-celigo-canon"), yaml("A:", "  kind: &k", "    type: string"));
+});
+
+test("parseBlocks lists comment lines and comments after values, not a # in quotes, keys or block text", () => {
+	const doc = parseBlocks(
+		yaml(
+			"# header",
+			"A:",
+			"  C#: 1",
+			"  url: http://x/#frag # anchor",
+			"  '#': \"a # b\" # quoted",
+			"  examples: [\"x # y\", 'it''s # z'] # flow",
+			"  note: don't # plain",
+			"  text: | # header",
+			"    # heading",
+			"  # between",
+			"  tags: [a,",
+			"    b] # after the flow",
+		),
+	);
+	assert.deepEqual(doc.comments, [
+		{ line: 0, col: 0 },
+		{ line: 3, col: 22 },
+		{ line: 4, col: 15 },
+		{ line: 5, col: 35 },
+		{ line: 6, col: 14 },
+		{ line: 7, col: 10 },
+		{ line: 9, col: 2 },
+		{ line: 11, col: 7 },
+	]);
+	assert.deepEqual(doc.unresolved, []);
+});
+
+test("stripComments deletes comments on lines the outline treats as opaque, keeping every value", () => {
+	const cases = [
+		["a:\n  b: 1\n    # c\n  d: 2\n", "a:\n  b: 1\n  d: 2\n"],
+		["a: 1\n  # c\nb: 2\n", "a: 1\nb: 2\n"],
+		["e:\n  - a\n    # c\n  - b\n", "e:\n  - a\n  - b\n"],
+		["- a\n  # c\n- b\n", "- a\n- b\n"],
+		["a: 1\n\t# c\nb: 2\n", "a: 1\nb: 2\n"],
+		["a:\n  x\n  # c\n", "a:\n  x\n"],
+		["d: foo\n  bar # c\n", "d: foo\n  bar\n"],
+		['a: "x\n  y" # c\n', 'a: "x\n  y"\n'],
+		["a: 'x\n  y' # c\n", "a: 'x\n  y'\n"],
+		["a: [1,\n  2] # c\n", "a: [1,\n  2]\n"],
+		["a: {x: 1,\n  y: 2} # c\n", "a: {x: 1,\n  y: 2}\n"],
+		["a: [1,\n  # c\n  2]\n", "a: [1,\n  2]\n"],
+		["a: {x: 1, # c1\n  y: 2 # c2\n  }\n", "a: {x: 1,\n  y: 2\n  }\n"],
+		['a: it\'s #fine\nb: say "hi #there"\n', "a: it's\nb: say \"hi\n"],
+		["k:\n  - - a # c\n    - b\n", "k:\n  - - a\n    - b\n"],
+		['a: [x "a, "b # c"]\n', 'a: [x "a, "b # c"]\n'],
+		["a: {\"k\":\"v #x\"} # c\n", "a: {\"k\":\"v #x\"}\n"],
+		["a: \"x\\\n  #y\" # c\n", "a: \"x\\\n  #y\"\n"],
+		["a: x\n  \u00A0# text\n", "a: x\n  \u00A0# text\n"],
+		["a: x\n  \u00A0 # c\n", "a: x\n  \u00A0\n"],
+		["a: 1\r\n# c", "a: 1\r\n"],
+	];
+	for (const [input, expected] of cases) {
+		assert.equal(stripComments(input), expected, JSON.stringify(input));
+		assert.deepEqual(parseBlocks(input).unresolved, [], JSON.stringify(input));
+	}
+});
+
+test("stripComments reads a # after an escaped quote inside a double-quoted value as text", () => {
+	assert.equal(stripComments('a: "x\\" #y"\n'), 'a: "x\\" #y"\n');
+	assert.equal(stripComments('a: "x\\" #y" # c\n'), 'a: "x\\" #y"\n');
+	assert.equal(stripComments('a: ["x\\" #y", z] # c\n'), 'a: ["x\\" #y", z]\n');
+	assert.equal(stripComments('a: "x\n  y\\" #z" # c\n'), 'a: "x\n  y\\" #z"\n');
+	assert.deepEqual(parseBlocks('a: "x\\" #y"\n').unresolved, []);
+});
+
+test("parseBlocks reads block scalar text by its indent, and comments below it as comments", () => {
+	const text = yaml("a: |2", "    # text", " # comment", "b: >", " # text", "c: |+", "    text", "  # comment", "", "d: 1");
+	const doc = parseBlocks(text);
+	assert.deepEqual(doc.comments, [{ line: 2, col: 1 }, { line: 7, col: 2 }]);
+	assert.deepEqual(doc.unresolved, []);
+	assert.deepEqual(doc.keepEnds, [6]);
+	assert.deepEqual(parseBlocks(yaml("- |1", "  # text")).comments, []);
+	assert.deepEqual(parseBlocks(yaml("a: |1", "  # text", " # text too")).comments, []);
+	assert.equal(stripComments(yaml("c: |+", "    text", "  # comment", "", "d: 1")), yaml("c: |+", "    text", "d: 1"));
+});
+
+test("parseBlocks lists a # it can't place as unresolved, and every later one once it loses track", () => {
+	const unresolvedLines = (text) => parseBlocks(text).unresolved.map((h) => h.line);
+	assert.deepEqual(unresolvedLines("? k # c\n: v\nb: '#x'\n"), [0, 2]);
+	assert.deepEqual(unresolvedLines("--- |\n  # text\n"), [1]);
+	assert.deepEqual(unresolvedLines("a: 1\r# c\nb: 2\n"), [0]);
+	assert.deepEqual(unresolvedLines("a: x\n\ty # c\n"), [1]);
+	assert.deepEqual(unresolvedLines("a: |\n# c\n  b: 1\n"), [1]);
+	assert.deepEqual(unresolvedLines("a: [a,#c\n  ]\n"), [0]);
+	assert.deepEqual(unresolvedLines('a: "x"#c\n'), [0]);
+	assert.deepEqual(unresolvedLines("a: |\n  text\n\t# c\n"), [2]);
+	assert.deepEqual(unresolvedLines('a: "x\nb: "#y"\n'), [1]);
+	assert.deepEqual(unresolvedLines("a: x # c\n  y\n  z: '#w'\n"), [2]);
+	assert.deepEqual(unresolvedLines("a: x\n  : >- # c\n    text # x\n"), [1, 2]);
+	assert.equal(parseBlocks("# c\n? k\n: v\n").lostAt, 1);
+	assert.equal(stripComments("? k # c\n: v\n"), "? k # c\n: v\n");
+});
+
+test("stripComments deletes a comment below a value of only other white space, which YAML reads as text", () => {
+	const cases = [
+		['a: \u00A0\n  "x # secret comment\n', 'a: \u00A0\n  "x\n'],
+		['a: \uFEFF\n  "x # secret comment\n', 'a: \uFEFF\n  "x\n'],
+		['a: \u2028\n  "x # secret comment\n', 'a: \u2028\n  "x\n'],
+		["a: \u00A0\n  |\n    # secret comment\n", "a: \u00A0\n  |\n"],
+		['- \u00A0\n  "x # secret comment"\n', '- \u00A0\n  "x\n'],
+	];
+	for (const [input, expected] of cases) {
+		assert.equal(stripComments(input), expected, JSON.stringify(input));
+		assert.deepEqual(parseBlocks(input).unresolved, [], JSON.stringify(input));
+	}
+});
+
+test("parseBlocks loses track at a lone CR that ends the file", () => {
+	for (const text of ["a: 1 # c\r", "a: 1\n... # c\r", "ab0: #\t\r"]) {
+		assert.notDeepEqual(parseBlocks(text).unresolved, [], JSON.stringify(text));
+		assert.equal(stripComments(text), text, JSON.stringify(text));
+	}
+	assert.equal(stripComments("a: 1 # c\r\n"), "a: 1\r\n");
+});
+
+test("parseBlocks never places a node in one document under a node in the document before", () => {
+	const text = yaml("a:", "  b:", "---", "   |2", "  # text");
+	assert.deepEqual(parseBlocks(text).unresolved, [{ line: 4, col: 2 }]);
+	assert.equal(stripComments(text), text);
+});
+
+test("parseBlocks loses track at a line of white space holding a tab, and at an indent of other white space", () => {
+	const tabLine = parseBlocks(yaml("a:", "# c", "\t", "b: 1"));
+	assert.deepEqual(tabLine.comments, [{ line: 1, col: 0 }]);
+	assert.equal(tabLine.lostAt, 2);
+	assert.deepEqual(parseBlocks("a:\n\t# c\n  x\n\u3000# - y").unresolved, [{ line: 3, col: 1 }]);
+});
+
+test("parseBlocks loses track when text follows a comment that ended a plain scalar in a flow collection", () => {
+	assert.equal(parseBlocks(yaml("a: {k: v # c", "  &x", "  , z: 1}")).lostAt, 1);
+	assert.equal(parseBlocks(yaml("a: [x # c", "  , y]")).lostAt, undefined);
+	assert.equal(stripComments(yaml("a: [x # c", "  , y]")), yaml("a: [x", "  , y]"));
+	assert.equal(stripComments(yaml("a: {k: v # c", "  }")), yaml("a: {k: v", "  }"));
+});
+
+test("stripComments deletes comments and leaves every value and the rest byte-identical", () => {
+	const text = yaml(
+		"# header",
+		"A:",
+		"  # what A is",
+		"  type: object # trailing",
+		"  description: |",
+		"    # a heading, not a comment",
+		"  examples:",
+		'    - ["a # b"]   # single',
+		"  url: http://x/#frag",
+	);
+	assert.equal(
+		stripComments(text),
+		yaml("A:", "  type: object", "  description: |", "    # a heading, not a comment", "  examples:", '    - ["a # b"]', "  url: http://x/#frag"),
+	);
+	assert.equal(stripComments("a: 1 # c\r\nb: 2\r\n"), "a: 1\r\nb: 2\r\n");
+	const clean = yaml("A:", "  type: object");
+	assert.equal(stripComments(clean), clean);
+});
+
+test("stripComments keeps keep-chomped text exact: blank lines after a dropped comment go with it", () => {
+	assert.equal(stripComments(yaml("a: |+", "  text", "# c", "", "b: 1")), yaml("a: |+", "  text", "b: 1"));
+	assert.equal(stripComments(yaml("a: >+", "  text", "", "# c", "", "# d", "", "b: 1")), yaml("a: >+", "  text", "", "b: 1"));
+	assert.equal(stripComments(yaml("a: |+", "  text", "", "# c", "")), yaml("a: |+", "  text", ""));
+	assert.equal(stripComments(yaml("a: |", "  text", "# c", "", "b: 1")), yaml("a: |", "  text", "", "b: 1"));
 });

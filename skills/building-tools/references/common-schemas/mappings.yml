@@ -1029,9 +1029,6 @@ Mappings:
               items:
                 $ref: '#/Mappings/items'
               examples: [[{"generate": "itemName", "extract": "$.name", "dataType": "string", "status": "Active"}, {"generate": "itemPrice", "extract": "$.price", "dataType": "number", "status": "Active"}]]
-          # The save rejects the fail-record action paired with a default on an
-          # entry ([unsupported_mapping]); the entry schema has no lookupName or
-          # hardCodedValue, so this is the only pair at this level.
           if:
             properties:
               conditional:

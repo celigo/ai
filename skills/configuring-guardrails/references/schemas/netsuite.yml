@@ -1,10 +1,6 @@
 NetSuite:
   type: object
   description: Configuration for NetSuite imports (legacy adaptor; use netsuite_da / NetSuiteDistributedImport for SuiteApp 2.0).
-  # Requireds are conditional (see the if/then at the end of this schema): the server
-  # writes stub `netsuite` objects ({preferences:{}} / {lookups:[]}) onto imports of
-  # every adaptorType as bookkeeping, and file-provider configs (isFileProvider:true)
-  # have no recordType.
   properties:
     lookups:
       type: array
@@ -169,9 +165,6 @@ NetSuite:
           type: string
           description: Internal ID of the File Cabinet folder where backup files are stored.
       description: Configuration for the file to upload to or update in the NetSuite File Cabinet.
-  # Requireds apply only to real configs, not server-written bookkeeping stubs whose
-  # keys are all in {preferences, lookups}. File-provider configs (isFileProvider:true)
-  # carry operation + file but no recordType. Stack-style conditional (no allOf).
   if:
     not:
       propertyNames:

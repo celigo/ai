@@ -1,7 +1,18 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { lintLines, lintText, PUBLIC_AGENT_NAMES, PUBLIC_VENDOR_KEYS } from "./lint-schemas.mjs";
+import { fileURLToPath } from "node:url";
+import {
+	commentLines,
+	lintLines,
+	lintText,
+	PUBLIC_AGENT_NAMES,
+	PUBLIC_VENDOR_KEYS,
+	unresolvedHashLines,
+} from "./lint-schemas.mjs";
 
 test("lintText passes a clean schema with a placeholder credential", () => {
 	assert.deepEqual(lintText('Creds:\n  type: object\n  examples: ["<access-key-id>"]\n'), []);
@@ -55,6 +66,67 @@ test("lintText passes ordinary agent vocabulary, the public Agent names and reco
 		...PUBLIC_AGENT_NAMES,
 	].join("; ");
 	assert.deepEqual(lintText(`A:\n  description: ${text}\n`), []);
+});
+
+test("commentLines gives each line holding a YAML comment once, and none for a # in text", () => {
+	const text = [
+		"# header",
+		"A:",
+		"  type: object # note",
+		"  description: |",
+		"    # a heading",
+		'  examples: ["a # b", "C#"]',
+		"",
+	].join("\n");
+	assert.deepEqual(commentLines(text), [1, 3]);
+	assert.deepEqual(commentLines("A:\n  url: http://x/#frag\n"), []);
+});
+
+test("unresolvedHashLines gives each line with a # the outline can't place as a comment or as text", () => {
+	assert.deepEqual(unresolvedHashLines("A:\n  type: object\n  examples: ['#a', \"#b\"]\n"), []);
+	assert.deepEqual(unresolvedHashLines("A:\n  ? key # note\n  : v\n  b: '#x'\n"), [2, 4]);
+});
+
+/** Run lint-schemas.mjs over a tree of `files`, beside a sync-map.json of `map`. */
+function lintTree(files, map) {
+	const dir = realpathSync(mkdtempSync(join(tmpdir(), "lint-schemas-")));
+	try {
+		mkdirSync(join(dir, "scripts"));
+		for (const script of ["lint-schemas.mjs", "yaml-blocks.mjs"]) {
+			copyFileSync(fileURLToPath(new URL(script, import.meta.url)), join(dir, "scripts", script));
+		}
+		writeFileSync(join(dir, "scripts", "sync-map.json"), JSON.stringify(map));
+		for (const [path, text] of Object.entries(files)) {
+			mkdirSync(dirname(join(dir, path)), { recursive: true });
+			writeFileSync(join(dir, path), text);
+		}
+		return spawnSync(process.execPath, [join(dir, "scripts", "lint-schemas.mjs")], { cwd: dir, encoding: "utf8" });
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
+test("the lint fails on a comment or an unplaced # in a synced file, and passes one in an editorial file", () => {
+	const SCHEMAS = "skills/exp/references/schemas";
+	const map = {
+		synced: { [`${SCHEMAS}/commented.yml`]: "specs/v1/export/components/schemas/commented.yml" },
+		referenced: { [`${SCHEMAS}/hashed.yml`]: "specs/v1/export/components/schemas/hashed.yml" },
+		editorial: { [`${SCHEMAS}/notes.yml`]: { reason: "hand-written" } },
+	};
+	const files = {
+		[`${SCHEMAS}/commented.yml`]: "A:\n  type: object # note\n",
+		[`${SCHEMAS}/hashed.yml`]: "B:\n  ? key\n  : '#x'\n",
+		[`${SCHEMAS}/notes.yml`]: "# hand-written\nC:\n  type: string\n",
+	};
+	const run = lintTree(files, map);
+	assert.equal(run.status, 1);
+	assert.deepEqual(run.stderr.split("\n").filter((line) => /^(COMMENT|HASH|LEAK) /.test(line)), [
+		`COMMENT ${SCHEMAS}/commented.yml: 1 YAML comment line(s), first at line 2`,
+		`HASH ${SCHEMAS}/hashed.yml: 1 line(s) with a # that may start a YAML comment, first at line 3`,
+	]);
+	const clean = lintTree({ ...files, [`${SCHEMAS}/commented.yml`]: "A:\n  type: object\n", [`${SCHEMAS}/hashed.yml`]: "B:\n  type: string\n" }, map);
+	assert.equal(clean.status, 0, clean.stderr);
+	assert.match(clean.stdout, /lint-schemas: 3 file\(s\) clean/);
 });
 
 test("every copy quarantined for failing this lint still fails it", () => {

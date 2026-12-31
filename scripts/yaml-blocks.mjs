@@ -10,8 +10,10 @@
  * can refuse to edit a file it does not fully understand.
  */
 
-const indentOf = (line) => line.length - line.trimStart().length;
-const stripComment = (value) => value.replace(/(?:^|[ \t]+)#.*$/, "").trim();
+// YAML's white space is a space or a tab; JavaScript's `trim` also drops characters YAML reads as text.
+const trimYaml = (text) => text.replace(/^[ \t]+|[ \t\r]+$/g, "");
+const indentOf = (line) => line.length - line.replace(/^[ \t]+/, "").length;
+const stripComment = (value) => trimYaml(value.replace(/(?:^|[ \t]+)#.*$/, ""));
 const NODE_PROPERTIES = /^(?:[&!]\S*[ \t]+)+/;
 const QUOTED_KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')[ \t]*:(?=[ \t]|$)/;
 // A plain key may hold `#` and `:` — only ` #` starts a comment and only `: ` ends the key.
@@ -71,7 +73,7 @@ function canHold(parent, node) {
 }
 
 const isTrailingTrivia = (line, col) => {
-	const content = line.trim();
+	const content = trimYaml(line);
 	return content === "" || (content.startsWith("#") && indentOf(line) <= col);
 };
 
@@ -96,10 +98,290 @@ function lineNodes(content, col, i) {
 	}
 	const item = makeNode("item", col, i);
 	const rest = content.slice(dash[0].length);
+	if (/^-(?:[ \t]+|$)/.test(rest)) return [item, ...lineNodes(rest, col + dash[0].length, i)];
 	const entry = rest && !rest.startsWith("#") ? splitKey(rest) : null;
 	if (entry) return [item, makeNode("entry", col + dash[0].length, i, entry)];
 	item.value = inlineValue(rest);
 	return [item];
+}
+
+/** A `#` that YAML reads as a comment unless it sits inside a quoted or block scalar. */
+const isHashStart = (line, i) => line[i] === "#" && (i === 0 || /[ \t\r]/.test(line[i - 1]));
+const lineEnd = (line) => (line.endsWith("\r") ? line.length - 1 : line.length);
+const BLOCK_HEADER = /^[|>](?:[1-9][+-]?|[+-][1-9]?)?(?=[ \t]|$)/;
+const ENDS_PLAIN_IN_FLOW = /[ \t,[\]{}]/;
+
+/** Index just past the quote that closes a quoted scalar, or -1 when it runs past the line. */
+function closeQuote(line, from, end, quote) {
+	for (let p = from; p < end; p++) {
+		if (quote === '"' && line[p] === "\\") p++;
+		else if (line[p] === quote) {
+			if (quote === "'" && line[p + 1] === "'") p++;
+			else return p + 1;
+		}
+	}
+	return -1;
+}
+
+/**
+ * Sorts every `#` that could start a YAML comment — at a line's start or after a space or tab — into
+ * `comments` and `unresolved`. A plain scalar can't hold ` #`, so such a `#` is text only inside a
+ * quoted or block scalar; the scanner follows those from where a value starts, and a `#` it can't
+ * place for certain is unresolved. It fails closed: once a line is one YAML forbids or parsers read
+ * differently (an unplaced line, content below a finished value, a tab in an indent or in a line of
+ * white space, an indent holding a byte-order mark or other white space YAML reads as text, a quoted
+ * scalar or flow collection still open where the outline sees structure, a lone CR, the file's last
+ * character included), every later `#` is unresolved. A comment line that ends a block scalar is
+ * unresolved too when a line of white space below it would join the scalar once the comment is
+ * deleted. `lastLine` is the index of the file's last line.
+ */
+function hashScanner(lastLine) {
+	const comments = [];
+	const unresolved = [];
+	const keepBlocks = [];
+	let context = null;
+	let lost = false;
+	let lostAt;
+	let emptyBlockAbove = false;
+	/** The block scalar a comment line just ended, and where the comments below it start in `comments`. */
+	let endedBlock = null;
+
+	/** Record the `#` at `at`, or else the line's first: past where the scanner can follow, any may be a comment. */
+	const markUnresolved = (line, i, at = line.indexOf("#")) => {
+		if (at !== -1) unresolved.push({ line: i, col: at });
+	};
+	/** Whether the scanner has lost track, now (a lone CR) or earlier; the line's `#` is unresolved then. */
+	const isLost = (line, i) => {
+		if (!lost && !/\r(?!$)/.test(line) && !(i === lastLine && line.endsWith("\r"))) return false;
+		lost = true;
+		lostAt ??= i;
+		context = null;
+		markUnresolved(line, i);
+		return true;
+	};
+	/** Stop following the text: this line's `#` (or the one at `at`) and every later one is unresolved. */
+	const lose = (line, i, at) => {
+		lost = true;
+		lostAt ??= i;
+		context = null;
+		markUnresolved(line, i, at);
+	};
+	const skipBlanks = (line, p) => {
+		while (p < lineEnd(line) && (line[p] === " " || line[p] === "\t")) p++;
+		return p;
+	};
+	/** Content indented with a tab, which YAML parsers disagree on; a comment line may start with one. */
+	const tabIndented = (line) => /^[ \t]*\t[ \t]*[^ \t#\r]/.test(line);
+	/** An indent `trimStart` reads too wide: a byte-order mark or other white space YAML reads as text. */
+	const unevenIndent = (line) => /^[ \t]*[^\S \t\r]/.test(line);
+
+	/** Whether a line of only spaces and tabs below `block` joins it once the comment lines between go. */
+	function joinsBlock(line, block) {
+		// stripComments deletes these lines with the comment above a keep-chomped scalar's end.
+		if (block.keep) return false;
+		const spaces = /^ */.exec(line)[0].length;
+		return spaces < lineEnd(line) || spaces > block.indent;
+	}
+
+	/** Below a block scalar that a comment line ended, keep those comments if this line would join it. */
+	function whiteLine(line) {
+		if (!endedBlock || comments.length === endedBlock.from || !joinsBlock(line, endedBlock.block)) return;
+		for (const comment of comments.splice(endedBlock.from)) unresolved.push({ ...comment, joinsBlock: true });
+	}
+
+	/** The rest of a line after a complete value: nothing, or a comment. */
+	function afterValue(line, i, from) {
+		const p = skipBlanks(line, from);
+		context = { kind: "trail" };
+		if (p === lineEnd(line)) return;
+		if (isHashStart(line, p)) comments.push({ line: i, col: p });
+		else lose(line, i, line[p] === "#" ? p : undefined);
+	}
+
+	/** A plain scalar, or a line it runs on to; a `: ` or a leading `? ` there would open a mapping instead. */
+	function plain(line, i, from) {
+		context = { kind: "plain" };
+		const end = lineEnd(line);
+		const start = skipBlanks(line, from);
+		if (line[start] === "?" && (start + 1 === end || /[ \t]/.test(line[start + 1]))) return lose(line, i);
+		for (let p = from; p < end; p++) {
+			if (isHashStart(line, p)) {
+				comments.push({ line: i, col: p });
+				context = { kind: "trail" };
+				return;
+			}
+			if (line[p] === ":" && (p + 1 === end || /[ \t]/.test(line[p + 1]))) return lose(line, i);
+		}
+	}
+
+	function quoted(line, i, from) {
+		const close = closeQuote(line, from, lineEnd(line), context.quote);
+		if (close !== -1) afterValue(line, i, close);
+	}
+
+	function flow(line, i, from) {
+		const f = context;
+		const end = lineEnd(line);
+		const closeBracket = (p) => {
+			f.depth--;
+			f.mode = "after";
+			return f.depth === 0 ? (afterValue(line, i, p + 1), true) : false;
+		};
+		for (let p = from; p < end; p++) {
+			if (f.quote) {
+				const close = closeQuote(line, p, end, f.quote);
+				if (close === -1) return;
+				f.quote = null;
+				f.mode = "after";
+				p = close - 1;
+				continue;
+			}
+			const char = line[p];
+			if (char === " " || char === "\t") continue;
+			if (isHashStart(line, p)) {
+				// A comment ends a plain scalar; text after it would join the scalar once the comment goes.
+				if (f.mode === "plain") f.mode = "after";
+				return void comments.push({ line: i, col: p });
+			}
+			const separated = p + 1 >= end || ENDS_PLAIN_IN_FLOW.test(line[p + 1]);
+			if (char === "]" || char === "}") {
+				if (closeBracket(p)) return;
+			} else if (f.mode === "plain") {
+				if (char === "," || (char === ":" && separated)) f.mode = "node";
+				else if (char === "[" || char === "{") return lose(line, i);
+			} else if (f.mode === "after") {
+				if (char === "," || char === ":") f.mode = "node";
+				else return lose(line, i, char === "#" ? p : undefined);
+			} else if (char === '"' || char === "'") f.quote = char;
+			else if (char === "[" || char === "{") f.depth++;
+			else if (char === "&" || char === "!" || char === "*") {
+				while (p + 1 < end && !ENDS_PLAIN_IN_FLOW.test(line[p + 1])) p++;
+				if (char === "*") f.mode = "after";
+			} else if (char === "," || ((char === "?" || char === ":") && separated)) continue;
+			else if ("#|>@`%".includes(char) || (char === "-" && separated)) return lose(line, i, char === "#" ? p : undefined);
+			else f.mode = "plain";
+		}
+	}
+
+	/** A block scalar's header; its text is the lines indented at least as far as its first line. */
+	function blockHeader(line, i, from, owner) {
+		const header = BLOCK_HEADER.exec(line.slice(from, lineEnd(line)))?.[0];
+		if (header === undefined) return lose(line, i);
+		const indicator = /[1-9]/.exec(header)?.[0];
+		const keep = header.includes("+");
+		const block = { kind: "block", owner, indent: indicator ? owner + Number(indicator) : null, keep, ended: false, lastText: i };
+		if (keep) keepBlocks.push(block);
+		afterValue(line, i, from + header.length);
+		if (context?.kind === "trail") context = block;
+	}
+
+	function blockLine(line, i) {
+		const block = context;
+		const spaces = /^ */.exec(line)[0].length;
+		const rest = line.slice(spaces, lineEnd(line));
+		if (!block.ended) {
+			// A tab short of the text's indent: YAML parsers disagree on what that line is.
+			if (/^[ \t]*\t/.test(rest) && (block.indent === null || spaces < block.indent)) return lose(line, i);
+			if (!rest.replace(/[ \t]/g, "")) return;
+			block.indent ??= spaces;
+			if (block.indent > block.owner && spaces >= block.indent) {
+				block.lastText = i;
+				return;
+			}
+			block.ended = true;
+			endedBlock = { block, from: comments.length };
+		}
+		trailLine(line, i);
+	}
+
+	/** A line below a complete value: blank, or a comment line; anything else is out of the outline. */
+	function trailLine(line, i) {
+		const p = skipBlanks(line, 0);
+		if (p === lineEnd(line)) return;
+		if (isHashStart(line, p)) comments.push({ line: i, col: p });
+		else lose(line, i);
+	}
+
+	/** Lex a value from where it starts; `owner` is the column a block scalar's indent counts from. */
+	function value(line, i, from, owner) {
+		emptyBlockAbove = false;
+		endedBlock = null;
+		if (isLost(line, i)) return;
+		if (tabIndented(line) || unevenIndent(line)) return lose(line, i);
+		context = null;
+		let p = skipBlanks(line, from);
+		while (line[p] === "&" || line[p] === "!") {
+			while (p < lineEnd(line) && line[p] !== " " && line[p] !== "\t") p++;
+			p = skipBlanks(line, p);
+		}
+		if (p === lineEnd(line)) return;
+		const char = line[p];
+		const indicator = /[-?:]/.test(char) && (p + 1 === lineEnd(line) || /[ \t]/.test(line[p + 1]));
+		if (isHashStart(line, p)) comments.push({ line: i, col: p });
+		else if (char === '"' || char === "'") {
+			context = { kind: "quote", quote: char };
+			quoted(line, i, p + 1);
+		} else if (char === "[" || char === "{") {
+			context = { kind: "flow", depth: 1, mode: "node", quote: null };
+			flow(line, i, p + 1);
+		} else if (char === "|" || char === ">") blockHeader(line, i, p, owner);
+		else if (indicator || "#,]}@`%".includes(char)) lose(line, i);
+		else plain(line, i, p);
+	}
+
+	/** A line inside the value the last structural line opened, or a blank line. */
+	function continueValue(line, i) {
+		if (isLost(line, i)) return;
+		// Other white space (a no-break space, U+2028) is text to YAML, though `trim` drops it.
+		const blank = /^[ \t]*\r?$/.test(line);
+		if (blank) whiteLine(line);
+		// Parsers disagree on a line of white space holding a tab once a comment line above it goes.
+		if (blank && line.includes("\t")) return lose(line, i);
+		if (context === null) return blank ? undefined : lose(line, i);
+		if (context.kind === "quote") quoted(line, i, 0);
+		else if (context.kind === "block") blockLine(line, i);
+		else if (tabIndented(line)) lose(line, i);
+		else if (context.kind === "plain") plain(line, i, 0);
+		else if (context.kind === "flow") flow(line, i, 0);
+		else trailLine(line, i);
+	}
+
+	/** A line the outline reads as structure; a quoted scalar or flow collection must have closed. */
+	function startLine(i) {
+		if (context?.kind === "quote" || context?.kind === "flow") {
+			lost = true;
+			lostAt ??= i;
+		}
+		// Below a block scalar with no text, deleting a comment line could pull the next lines into it.
+		if (context?.kind === "block") {
+			emptyBlockAbove = context.indent === null;
+			endedBlock ??= { block: context, from: comments.length };
+		}
+		context = null;
+	}
+
+	function commentLine(line, i, col) {
+		if (isLost(line, i)) return;
+		if (unevenIndent(line)) return lose(line, i, col);
+		if (isHashStart(line, col) && !emptyBlockAbove) comments.push({ line: i, col });
+		else markUnresolved(line, i, col);
+	}
+
+	/** A directive, or `---` or `...` with nothing but a comment after it; a node after a marker isn't outlined. */
+	function markerLine(line, i) {
+		emptyBlockAbove = false;
+		endedBlock = null;
+		if (isLost(line, i)) return;
+		if (line.startsWith("%")) return plain(line, i, 0);
+		const p = skipBlanks(line, 3);
+		if (p === lineEnd(line)) return;
+		if (isHashStart(line, p)) comments.push({ line: i, col: p });
+		else lose(line, i);
+	}
+
+	const unplaced = (line, i) => lose(line, i);
+	const result = () => ({ comments, unresolved, lostAt, keepEnds: keepBlocks.map((b) => b.lastText) });
+	return { value, continueValue, startLine, commentLine, markerLine, unplaced, result };
 }
 
 /** A scalar written on the line after its key (`description:` then `"…"`) is that key's value. */
@@ -112,27 +394,46 @@ function claimValueLine(stack, content, col) {
 }
 
 /**
- * Outline a YAML text: `{ lines, root, unparsed }`. Each node has `kind`, `key`, `value`, `col`,
- * `start`, `end`, `parent` and `children`; `unparsed` lists the structural lines no node could own.
+ * Outline a YAML text: `{ lines, root, unparsed, comments, unresolved, lostAt, keepEnds }`. Each node has
+ * `kind`, `key`, `value`, `col`, `start`, `end`, `parent` and `children`; `unparsed` lists the
+ * structural lines no node could own. `comments` gives each comment as `{ line, col }` (0-based),
+ * `col` being where its `#` is; `unresolved` gives, the same way, each `#` that could start a comment
+ * but that the outline can't place as one or as scalar text, at most one per line, and also each
+ * comment line that must stay because a block scalar above would take in the line of white space
+ * below it (flagged `joinsBlock`); `lostAt` is the first line from which it can't place any
+ * (undefined when there is none). `keepEnds` lists the last text line of each keep-chomped block
+ * scalar (`|+`, `>+`).
  */
 export function parseBlocks(text) {
 	const lines = text.split("\n");
 	const root = { ...makeNode("root", -1, -1), end: lines.length - 1 };
 	const order = [];
 	const unparsed = [];
+	const hashes = hashScanner(lines.length - 1);
 	const stack = [root];
 	let opaqueCol = Number.POSITIVE_INFINITY;
 	lines.forEach((line, i) => {
-		const content = line.trim();
+		const content = trimYaml(line);
 		const col = indentOf(line);
-		if (!content || col > opaqueCol) return;
+		if (!content || col > opaqueCol) return void hashes.continueValue(line, i);
 		opaqueCol = Number.POSITIVE_INFINITY;
-		if (content.startsWith("#") || (col === 0 && DOCUMENT_MARKER.test(content))) return;
+		hashes.startLine(i);
+		if (content.startsWith("#")) return void hashes.commentLine(line, i, col);
+		if (col === 0 && DOCUMENT_MARKER.test(content)) {
+			// A node in the next document can't belong to one in this document.
+			stack.length = 1;
+			return void hashes.markerLine(line, i);
+		}
 		const nodes = lineNodes(content, col, i);
 		if (nodes.length === 0) {
 			const claimed = claimValueLine(stack, content, col);
-			if (claimed === null) unparsed.push(i);
-			else opaqueCol = claimed;
+			if (claimed === null) {
+				unparsed.push(i);
+				hashes.unplaced(line, i);
+			} else {
+				opaqueCol = claimed;
+				hashes.value(line, i, col, claimed);
+			}
 			return;
 		}
 		for (const node of nodes) {
@@ -143,9 +444,10 @@ export function parseBlocks(text) {
 			order.push(node);
 			if (node.value) opaqueCol = node.col;
 		}
+		hashes.value(line, i, nodes.at(-1).keyEnd, nodes.at(-1).col);
 	});
 	setEnds(lines, order);
-	return { lines, root, unparsed };
+	return { lines, root, unparsed, ...hashes.result() };
 }
 
 const decodePercent = (text) =>
@@ -245,14 +547,16 @@ function droppedLines(doc, cuts) {
 	return dropped;
 }
 
-/** Move an item's dash onto its first surviving entry when the entry on the dash line is cut. */
+/** Move the dashes on an item's line onto its first surviving entry when the entry on the dash line is cut. */
 function dashTransfer(lines, node, cuts) {
 	const item = node.parent;
 	const heir = item.children.find((c) => c !== node && !cuts.has(c));
 	if (!heir) return null;
-	const dash = lines[item.start].slice(item.col, node.col);
+	let first = item;
+	while (first.parent.kind === "item" && first.parent.start === item.start) first = first.parent;
+	const dashes = lines[item.start].slice(first.col, node.col);
 	const line = lines[heir.start];
-	return [heir.start, `${line.slice(0, item.col)}${dash}${line.slice(node.col)}`];
+	return [heir.start, `${line.slice(0, first.col)}${dashes}${line.slice(node.col)}`];
 }
 
 /** Kept nodes whose every child is cut: their value must still read as an empty mapping or sequence. */
@@ -335,6 +639,36 @@ export function stripInternal(text, isInternalRef = () => false) {
 	};
 	visit(doc.root);
 	return cuts.size === 0 ? text : applyCuts(doc, cuts);
+}
+
+/**
+ * Delete every comment `parseBlocks` finds, as the published OpenAPI documents drop them: a
+ * comment line goes whole, and a comment after a value goes with the spaces and tabs before it.
+ * Below a keep-chomped scalar (`|+`, `>+`), the blank lines after a dropped comment go too, or they
+ * would join its text. A `#` it lists as unresolved stays: callers refuse such a text. Returns the
+ * text unchanged when it holds no comment.
+ */
+export function stripComments(text) {
+	const doc = parseBlocks(text);
+	if (doc.comments.length === 0) return text;
+	const out = [...doc.lines];
+	for (const { line, col } of doc.comments) {
+		const original = doc.lines[line];
+		const cr = original.endsWith("\r") ? "\r" : "";
+		const before = original.slice(0, col);
+		out[line] = before.replace(/[ \t]/g, "") ? `${before.replace(/[ \t]+$/, "")}${cr}` : null;
+	}
+	const last = out.at(-1) === "" ? out.length - 2 : out.length - 1;
+	const isBlank = (line) => /^[ \t]*\r?$/.test(line);
+	for (const end of doc.keepEnds) {
+		let i = end + 1;
+		while (i <= last && out[i] !== null && isBlank(out[i])) i++;
+		if (i > last || out[i] !== null) continue;
+		for (; i <= last && (out[i] === null || isBlank(out[i])); i++) out[i] = null;
+	}
+	const kept = out.filter((line) => line !== null);
+	// A dropped last line that had no newline leaves the line break before it in place.
+	return `${kept.join("\n")}${out.at(-1) === null && kept.length > 0 ? "\n" : ""}`;
 }
 
 /**

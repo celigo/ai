@@ -304,11 +304,6 @@ RDBMS:
             - keyPair
             - basic
           x-celigo-deprecated-enum-values:
-            # `basic` (username/password) is deprecated for Snowflake. Kept in source (existing
-            # connections may still report it) but stripped from the published bundle: the connection
-            # form hard-locks Snowflake to keyPair (the authType dropdown is disabled even on a new
-            # draft), reflecting Snowflake's move away from single-factor password auth. New consumers
-            # must use keyPair.
             - basic
           x-enumDescriptions:
             keyPair: RSA key-pair authentication using a private key; the connection form's only authentication type for new Snowflake connections.
@@ -753,37 +748,6 @@ RDBMS:
           With redshift.authType "awsIam", omit the top-level user and password — the API does not
           reject them, it stores them on a connection whose form has no field that could ever
           clear them; the database user is derived from the assumed role at runtime.
-  # API requireds are enforced via 201/422 on connection POST.
-  # `oracle` also requires an on-premise binding — `_agentId` or `_agentGroupId` (validator error
-  # `agent_mode_only` with neither) — cross-level, so documented in prose, not encoded here.
-  # snowflake: keyPair requires `key` (422 "Expected field: key" without it);
-  #   password is required only for basic (keyPair+key with no password → 201). `snowflake.warehouse`
-  #   is NOT API-enforced (keyPair+key, no warehouse → 201) but the form requires it — encoded as a
-  #   required via x-celigo-ui-override.
-  # redshift: aws.accessKeyId, aws.secretAccessKey, region, and database are API-required
-  #   (422 without each); user and password are API-optional (IAM path → 201 without them).
-  #   `clusterIdentifier` and `user` are NOT API-enforced (omitting either → 201) but the form requires
-  #   them — encoded as requireds via x-celigo-ui-override. redshift has no host/password fields in the form.
-  # mssql `version` is form-required but NOT API-enforced (201 without it, 2026-06-11) — x-celigo-ui-override.
-  # redshift authType (2026-08-01, live-verified on connection POST): awsIam ⇒ rdbms._iClientId required
-  #   (422 "Expected field: _iClientId"); workgroupName with accesskey ⇒ 422 "Redshift Serverless
-  #   (workgroupName) requires authType=awsIam"; awsIam ⇒ exactly one of clusterIdentifier/workgroupName
-  #   (422 "Exactly one of clusterIdentifier or workgroupName must be set when authType is awsIam").
-  # redshift awsIam iClient rules (2026-10-01, live-verified on connection POST): the referenced iClient
-  #   needs awsIam.roleArn (422 missing_required_field "Expected field: awsIam.roleArn to be present." on
-  #   rdbms._iClientId) and a role name starting with celigo-data-warehouse-adaptor- (422 invalid_field_value
-  #   'Invalid value for field "_iClientId": Your role ARN's name must begin with celigo-data-warehouse-adaptor.').
-  #   A stray top-level user/password on the awsIam path is stored, not rejected (201).
-  # Per-database conditional requireds mirror the connection form — nested if/else-if (no allOf).
-  # mssql / azuresynapse authType (2026-10-12, live-verified on connection POST, both types):
-  #   azure-service-principal ⇒ rdbms._iClientId required (422 "Expected field: _iClientId to be
-  #   present."); basic + _iClientId ⇒ 422 invalid_field; a non-azureserviceprincipal iClient ⇒ 422
-  #   invalid_field; user/password sent with azure-service-principal are stored, not rejected (201).
-  #   azuresynapse has no `version` requirement (the server stamps "Azure"), so it keeps its own branch
-  #   instead of sharing mssql's form-required `version`.
-  # mssql, azuresynapse, snowflake, and redshift keep their authType sub-conditions nested inside their own branches.
-  # fabric (live-verified 2026-11-06): fabric.workspaceId and rdbms._iClientId are required (422 missing_required_field);
-  #   fabric.authType is filled by the server.
   if:
     properties:
       type:
@@ -859,7 +823,6 @@ RDBMS:
             - database
             - user
             - password
-          # ADLS Gen2 staging needs azure-service-principal auth (live 422 invalid_field_value otherwise).
           properties:
             azuresynapse:
               properties:

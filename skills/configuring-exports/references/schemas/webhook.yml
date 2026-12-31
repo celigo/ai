@@ -1270,8 +1270,6 @@ Webhook:
         xml: "Sets the challenge response Content-Type to application/xml."
         plaintext: "Sets the challenge response Content-Type to text/plain."
       examples: ["json", "plaintext", "xml"]
-  # hmac companions are form-required only for form-managed webhooks; connector-backed
-  # webhooks (_httpConnectorId set) store the signing secret per the connector definition.
   if:
     properties: { verify: { const: hmac } }
     required: [verify]
@@ -1281,10 +1279,6 @@ Webhook:
   else:
     if: { properties: { verify: { const: token } }, required: [verify] }
     then:
-      # tokenLocation is optional: it was already declared with `default: body` before
-      # the drift campaign, so requiring it would demand a defaulted field. But every
-      # location needs its companion — including the implicit body default, hence the
-      # final else requires `path` when tokenLocation is omitted.
       required: [token]
       if: { properties: { tokenLocation: { const: body } }, required: [tokenLocation] }
       then: { required: [path] }

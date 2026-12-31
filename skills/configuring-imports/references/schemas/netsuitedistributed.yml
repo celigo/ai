@@ -2607,10 +2607,6 @@ NetsuiteDistributed:
       description: |
         The internal record type ID. Used for custom record types in NetSuite where
         the numeric ID is needed in addition to the recordType string.
-  # Requireds apply only to real configs, not server-written bookkeeping stubs whose
-  # keys are all in {lookups, mapping, missingOrCorruptedDAConfig} — e.g.
-  # {"lookups":[],"mapping":{"fields":[],"lists":[]}} or {"missingOrCorruptedDAConfig":true},
-  # written onto imports of every adaptorType. Stack-style conditional (no allOf).
   if:
     not:
       propertyNames:

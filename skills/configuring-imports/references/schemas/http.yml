@@ -1099,9 +1099,9 @@ Http:
             ``"items"``) — do NOT split paths into segments across
             array elements.
           examples:
-            - ["data.results"]                          # single-op
-            - ["data.results", "data.results"]          # composite, both agree (duplicated)
-            - ["data.updated", "data.created"]          # composite, different per op
+            - ["data.results"]
+            - ["data.results", "data.results"]
+            - ["data.updated", "data.created"]
         resourceIdPath:
           type: array
           items:
@@ -1130,9 +1130,9 @@ Http:
               or the mutation's ``userErrors`` then fails the record with ``missing_id`` instead
               of counting as written.
           examples:
-            - ["id"]                       # single-op
-            - ["data.id"]                  # single-op, nested response
-            - ["data.id", "data.id"]       # composite, both agree (duplicated)
+            - ["id"]
+            - ["data.id"]
+            - ["data.id", "data.id"]
         successPath:
           type: array
           items:
@@ -1151,9 +1151,9 @@ Http:
 
             Each entry is a DOT-PATH STRING.
           examples:
-            - ["success"]                # single-op
-            - ["status"]                 # single-op, status field
-            - ["success", "success"]     # composite, both agree (duplicated)
+            - ["success"]
+            - ["status"]
+            - ["success", "success"]
         successValues:
           type: array
           items:
@@ -1176,10 +1176,10 @@ Http:
             actual response value type — the platform stringifies
             numbers, booleans, etc. before comparing.
           examples:
-            - [["true"]]                   # single-op: success when path == "true"
-            - [["ok", "OK"]]               # single-op: multiple acceptable values
-            - [["true"], ["true"]]         # composite, both agree (duplicated)
-            - [["true", "1"], ["true"]]    # composite, UPDATE accepts more values
+            - [["true"]]
+            - [["ok", "OK"]]
+            - [["true"], ["true"]]
+            - [["true", "1"], ["true"]]
         failPath:
           type: array
           items:
@@ -1208,10 +1208,10 @@ Http:
               ``errorPath: "errors[0].message"`` so the record fails with the server's message.
               This holds in import runs.
           examples:
-            - ["error"]                    # single-op
-            - ["success"]                  # single-op, same path as successPath, opposite values
-            - ["error", "error"]           # composite, both agree (duplicated)
-            - ["errors[0].message"]        # single-op, GraphQL
+            - ["error"]
+            - ["success"]
+            - ["error", "error"]
+            - ["errors[0].message"]
         failValues:
           type: array
           items:
@@ -1229,9 +1229,9 @@ Http:
             ``successValues: [["true"]]`` paired with
             ``failValues: [["false"]]``).
           examples:
-            - [["false"]]                          # single-op
-            - [["false"], ["false"]]               # composite, both agree (duplicated)
-            - [["false", "error"], ["false"]]      # composite, UPDATE has more failure values
+            - [["false"]]
+            - [["false"], ["false"]]
+            - [["false", "error"], ["false"]]
         errorPath:
           type: string
           description: |-

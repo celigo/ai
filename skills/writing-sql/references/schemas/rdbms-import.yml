@@ -12,12 +12,8 @@ Rdbms:
       Correct: ["MERGE INTO target USING ..."]
       Wrong: "MERGE INTO target ..."
       Wrong: [{"query": "MERGE INTO target ..."}]
-  # queryType is required on real configs only (see the conditional at the end of this
-  # schema): the server writes stub `rdbms` objects ({} / {lookups:[]}) onto imports of
-  # other adaptorTypes as bookkeeping.
   properties:
     lookups:
-      # Live: array of lookup configs (matches common Lookups), not a string.
       $ref: '../common-schemas/lookups.yml#/Lookups'
       description: |
         Lookup definitions executed against the RDBMS connection. Each
@@ -319,9 +315,6 @@ Rdbms:
           ```json
           "queryType": ["first_page"]
           ```
-    # Source-only, not asserted in the description: the model comment says only adaptors that
-    # can switch database per statement (Redshift) honour this at run time. The save stores
-    # it on any RDBMS import (probed on Redshift and Snowflake connections, 2026-11-14).
     database:
       type: string
       description: |-
@@ -642,19 +635,6 @@ Rdbms:
         `ignoreExisting`, a populated value marks the record as existing and it is skipped; with
         `ignoreMissing`, an empty value marks it as missing and it is skipped. Zero per-record
         overhead; set exactly one of `ignoreExtract` / `ignoreLookupName`.
-  # Shape → requireds. Nested if/else-if (no allOf), stack-style.
-  # Outer gate: queryType is required only on real configs — the server writes stub
-  # `rdbms` objects ({} / {lookups:[]}) onto imports of every adaptorType.
-  # Inner chain: queryType → required companion field. The `type: array` guard keeps a
-  # null queryType from vacuously matching `contains` (JSON Schema `contains` passes on
-  # non-arrays), which would force a companion field the nullable type deliberately
-  # leaves optional.
-  # Mutual exclusion is expressed as "the other companion must be EMPTY if present"
-  # (maxItems/maxProperties 0), NOT as `not: required`: the server itself writes empty
-  # bookkeeping companions — POSTing {queryType:["bulk_insert"], bulkInsert:{...}} with
-  # no query stores query:[] alongside, and legacy docs
-  # carry bulkInsert:{} stubs next to per_record/bulk_load configs. A REAL companion
-  # (non-empty query with bulk_insert, populated bulkInsert with per_record) still fails.
   if:
     not:
       propertyNames:
@@ -715,8 +695,6 @@ Rdbms:
           then:
             required:
               - bulkLoad
-            # The one populated query that belongs beside bulk_load is the override
-            # statement: allowed only while bulkLoad.overrideMergeQuery is true.
             if:
               required:
                 - bulkLoad

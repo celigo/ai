@@ -1,13 +1,3 @@
-# Record extraction is one capability stored in per-adaptor locations:
-# `mongodb.pathToRecords`, `dynamodb.pathToRecords`, the existing
-# `http.response.resourcePath`, and the existing `file.json`/`file.xml`
-# `resourcePath` (paired with `file.includeParentData`). These shared schemas
-# hold the canonical field documentation once; those locations $ref them
-# instead of re-wording the docs per adaptor.
-# The shipped `webhook.pathToRecords`/`webhook.includeParentData` deliberately
-# keep their own inline docs until the webhook service adopts the shared
-# extraction util — until then, webhook JSONPath support differs
-# (no union support, and evaluation errors fall back to the whole payload).
 PathToRecords:
   type: string
   maxLength: 250

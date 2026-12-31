@@ -14,7 +14,7 @@
  *     from request.yml lands next to request.yml.
  *  3. Otherwise `references/<dir>-schemas/`, <dir> naming the IAS directory: `common/schemas`
  *     → `common-schemas`, `guardrail/components/schemas` → `guardrail-schemas`.
- * Files are copied verbatim apart from three changes:
+ * Files are copied verbatim apart from four changes:
  *  - x-internal nodes are stripped the way integrator-api-specs' public bundle build strips them
  *    (Redocly's `remove-x-internal` decorator; see stripInternal in yaml-blocks.mjs), before
  *    their refs are followed, so nothing only an internal property points at is pulled in.
@@ -22,6 +22,8 @@
  *    `x-celigo-canon` records (validation-decision notes for spec maintainers), as upstream's
  *    `celigo/strip-canon` decorator deletes them from the bundles. A key upstream adds is
  *    stripped until it's listed there.
+ *  - Comments are deleted (stripComments), as the public bundles drop them: they are notes for
+ *    spec maintainers, not part of the published API.
  *  - $ref paths are rewritten to run from where the file lands to where the target lands
  *    (`../../../common/schemas/filter.yml` → `../common-schemas/filter.yml`); a ref that already
  *    resolves stays as written.
@@ -34,8 +36,12 @@
  *  2. Every source domain must be published (present in the IAS `dist` ref, which holds the
  *     x-internal-filtered public bundles) — internal specs must never ship in skills. Shared
  *     component directories (`common`) belong to no API and have no bundle of their own.
- *  3. A file carrying `x-internal` or an `x-celigo-*` key the sync strips, with YAML the stripper
- *     can't outline, is refused rather than risk cutting the wrong lines.
+ *  3. A file carrying `x-internal`, an `x-celigo-*` key the sync strips or a comment, with YAML the
+ *     stripper can't outline, is refused rather than risk cutting the wrong lines; so is a file that,
+ *     before or after the strips, holds a `#` that could start a comment and that the outline can't
+ *     place as a comment or as quoted or block text — a comment must be deleted or stop the run. So
+ *     is a file that starts with a byte-order mark, and one where deleting a comment line would let
+ *     a line of only spaces below it join a block scalar: either would change a value.
  *  4. Every file must pass lint-schemas.mjs once stripped — a poisoned regeneration upstream
  *     (e.g. the Aug 2026 Mongoose responseMapping leak) stops the sync instead of shipping, and so
  *     does any marker the stripper left behind, or text upstream wrote for its own tooling.
@@ -62,7 +68,7 @@ import { dirname, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { extractRefs, findDanglingRefs, rewriteRefs } from "./check-schema-refs.mjs";
 import { isStrippedVendorKey, lintText } from "./lint-schemas.mjs";
-import { isInternal, nodeAt, parseBlocks, refOf, stripInternal, stripKey } from "./yaml-blocks.mjs";
+import { isInternal, nodeAt, parseBlocks, refOf, stripComments, stripInternal, stripKey } from "./yaml-blocks.mjs";
 
 // IAS directories under specs/v1 that hold shared components rather than an API of their own.
 const SHARED_COMPONENT_DIRS = new Set(["common"]);
@@ -133,10 +139,33 @@ function refsInternalNode(ias, fromIasPath, { file, pointer }, seen = new Set())
 	return next !== null && refsInternalNode(ias, target, next, seen);
 }
 
-/** Upstream text minus x-internal nodes and every `x-celigo-*` key the skills don't ship. */
+/** Upstream text minus x-internal nodes, every `x-celigo-*` key the skills don't ship, and comments. */
 function publicText(ias, iasPath) {
 	const withoutInternal = stripInternal(ias.read(iasPath), (ref) => refsInternalNode(ias, iasPath, ref));
-	return stripKey(withoutInternal, isStrippedVendorKey);
+	return stripComments(stripKey(withoutInternal, isStrippedVendorKey));
+}
+
+/**
+ * Why guard 3 refuses a source, or null: a byte-order mark, which shifts the outline's first line; a
+ * `#` the outline can't place as a comment or as text; a comment line whose deletion would let a line
+ * of only spaces join the block scalar above it; a comment in a file the outline loses track of; or
+ * a key the sync strips, with an unplaced line.
+ */
+function unsafeToStrip(outline, text) {
+	if (text.startsWith("\uFEFF")) return "a byte-order mark at the start of the file: YAML the stripper can't outline (line 1)";
+	const hash = outline.unresolved[0];
+	if (hash?.joinsBlock) {
+		return `a comment line followed by a line that holds only spaces, which would join the block scalar above once the comment is deleted: YAML the stripper can't outline (line ${hash.line + 1})`;
+	}
+	if (hash) return `a # in YAML the stripper can't outline (line ${hash.line + 1})`;
+	const marker = strippedMarkerIn(text);
+	if (marker && outline.unparsed.length > 0) {
+		return `${marker} and YAML the stripper can't outline (line ${outline.unparsed[0] + 1})`;
+	}
+	if (outline.comments.length > 0 && outline.lostAt !== undefined) {
+		return `a comment and YAML the stripper can't outline (line ${outline.lostAt + 1})`;
+	}
+	return null;
 }
 
 /** Fetch a file the sync will write; on a guard failure, record why and return null. */
@@ -154,13 +183,18 @@ function fetchChecked(ias, aiPath, iasPath, via, { errors, findings }) {
 		errors.push(`${aiPath}: ${what} is in domain '${domain}', which has no dist bundle (internal?)`);
 		return null;
 	}
-	const unplaced = ias.outline(iasPath).unparsed;
-	const marker = strippedMarkerIn(ias.read(iasPath));
-	if (marker && unplaced.length > 0) {
-		errors.push(`${aiPath}: ${what} has ${marker} and YAML the stripper can't outline (line ${unplaced[0] + 1})`);
+	const unsafe = unsafeToStrip(ias.outline(iasPath), ias.read(iasPath));
+	if (unsafe) {
+		errors.push(`${aiPath}: ${what} has ${unsafe}`);
 		return null;
 	}
 	const content = publicText(ias, iasPath);
+	const left = parseBlocks(content);
+	const leftover = left.unresolved[0] ?? left.comments[0];
+	if (leftover) {
+		errors.push(`${aiPath}: ${what} has a # in YAML the stripper can't outline (line ${leftover.line + 1} once stripped)`);
+		return null;
+	}
 	const hits = lintText(content);
 	for (const hit of hits) {
 		const message = `${aiPath}: ${what} fails lint: ${hit}`;

@@ -3310,9 +3310,6 @@ IClientBase:
         isSecretBase64Encoded:
           type: boolean
           description: When true, the `secret` value is Base64-encoded.
-  # provider → credential sub-object. Only the awsIam branch is encoded so far (API-verified: an
-  # awsIam iClient without the object fails with 422 "The awsIam sub-schema is required"); extend
-  # this else-if chain (never allOf) as the other providers' requireds are live-verified.
   if:
     properties:
       provider:

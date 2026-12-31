@@ -139,8 +139,6 @@ Connection:
           description: Present when `type` is `rest`. Deprecated — superseded by `http` with a pre-built HTTP Connector template.
           allOf:
             - $ref: './rest.yml#/REST'
-  # The active type's config object is present and required for that type. Nested if/else-if
-  # (no allOf), sibling of the composition allOf above — stack-style.
   if: { properties: { type: { const: netsuite } }, required: [type] }
   then: { required: [netsuite] }
   else:

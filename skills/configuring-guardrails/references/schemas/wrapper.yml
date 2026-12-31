@@ -13,9 +13,6 @@ Wrapper:
     Wrapper imports use Mapper 1.0 for field mappings and the generic Celigo lookup shape:
     mappings live in `resource.mapping` (fields/lists) and lookups mirror at
     `resource.lookups` and `resource.wrapper.lookups`.
-  # `function` is required on real configs only (see the if/then at the end of this
-  # schema): the server writes stub `wrapper` objects ({lookups:[]} / {}) onto imports
-  # of other adaptorTypes as bookkeeping.
   properties:
     function:
       type: string
@@ -63,8 +60,6 @@ Wrapper:
         Wrapper import: top-level `lookups` and `wrapper.lookups`.
         Both arrays must hold byte-for-byte identical content, so write
         both on every save.
-  # Requireds apply only to real configs, not server-written bookkeeping stubs whose
-  # keys are all in {lookups}. Stack-style conditional (no allOf).
   if:
     not:
       propertyNames:

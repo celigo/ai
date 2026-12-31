@@ -3,10 +3,6 @@ Request:
   description: Fields for creating or updating a script.
   x-celigo-ai-guidance:
     - Fields that can be sent when creating or updating a script
-  # content is deliberately NOT required: this Request shape serves PUT too, and a
-  # PUT without content preserves the stored source — requiring it would force every
-  # metadata-only update (rename, description) to resend the full script. Send
-  # content explicitly when creating; an omitted-on-create script is empty.
   required:
     - name
   properties:

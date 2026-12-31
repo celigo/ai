@@ -284,9 +284,6 @@ AiAgentConfig:
     resources:
       $ref: '#/McpResources'
     attachedKnowledgeBaseIds:
-      # Knowledge Fabric (integrator-models#4198, #4216). Live on production (2026-11-06): a real
-      # knowledge base attaches on POST/PUT and reads back on GET; the PATCH rows live in
-      # import/paths/by-id.yml.
       type: array
       maxItems: 50
       uniqueItems: true
@@ -1476,13 +1473,6 @@ AiAgentConfig:
                   thinkingConfig:
                     not:
                       required: [thinkingLevel]
-  # Instance-level `required: [openai|litellm|model]` is what actually forces the
-  # provider's format to exist — nesting requireds under `properties` alone does not (a
-  # bare `{provider: openai}` would validate). The server 422s
-  # ("`model` is required for AI Agent import") when the block — or, for a catalog
-  # provider, the top-level `model` — is missing. `model` is server-required;
-  # `instructions` is a form-mirror (server accepts its omission — see the
-  # x-celigo-ui-override on that field).
   if:
     properties:
       provider:

@@ -4,8 +4,6 @@ User:
     - _id
     - createdAt
     - lastModified
-  # Workspace records always carry integrationAccessLevel; end-user records
-  # (listed only with ?userType=end-user) never do — they hold resourceGrants.
   if:
     properties:
       userType:

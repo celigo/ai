@@ -88,11 +88,6 @@ JWT:
         Use only when the API issues a long-lived JWT that does not need regeneration.
       examples:
         - eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.EXAMPLEpayload.EXAMPLEsignature
-  # hmac-* signature methods require secret; rsa-*/es*/ps* require privateKey
-  # (422 missing_required_field on POST). payload is always required
-  # (empty {} is rejected) — noted in prose rather than `required` so vestigial jwt stubs
-  # on non-jwtbearer connections still validate as responses.
-  # Conditional requireds by signatureMethod — nested if/else-if (no allOf), stack-style.
       x-celigo-ai-guidance:
         - |-
           Pre-generated JWT token value (encrypted at rest).

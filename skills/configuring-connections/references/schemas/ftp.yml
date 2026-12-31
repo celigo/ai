@@ -270,9 +270,6 @@ FTP:
         Server-maintained mirror of `multiThreadCount`, present while
         `autoRecoverRateLimitErrors` is true and `targetConcurrencyLevel` is
         set; recomputed on save.
-  # Conditional requireds mirror the connection form (see x-celigo-ui-override). Stack-style
-  # top-level if/then/else; GitBook ignores it, downstream consumers get form-accurate validation.
-  # Form rule: sftp needs password or authKey; ftp/ftps need password.
   if:
     properties:
       type:

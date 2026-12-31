@@ -46,13 +46,18 @@
  *     `{{preMergeTemporaryTable}}`, double or triple braces.
  *  8. A full-path bulk-load override placeholder in double braces. SQL engines quote the
  *     table name (`'<staging table>'`), which the database rejects; JDBC HTML-escapes it.
+ * A synced file (a key of `synced`, `referenced` or `quarantined` in sync-map.json) must also hold
+ * no YAML comment: the public bundles drop comments and the sync strips them, so one there was
+ * written by hand or by an older sync. Nor may it hold a `#` that could start a comment unless the
+ * outline proves it quoted or block text: a comment the outline can't see must fail, not pass.
  *
  * Usage: node scripts/lint-schemas.mjs [files...]   (default: every yml under skills/)
  * Exits non-zero when any signature matches.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseBlocks } from "./yaml-blocks.mjs";
 
 /** The Celigo vendor keys the skills ship. The sync strips every other `x-celigo-*` key. */
 export const PUBLIC_VENDOR_KEYS = [
@@ -218,16 +223,23 @@ function* walk(dir) {
 	}
 }
 
+/** 1-based lines holding a YAML comment, which a synced file must not: the sync strips them all. */
+export const commentLines = (text) => [...new Set(parseBlocks(text).comments.map((c) => c.line + 1))];
+
+/** 1-based lines holding a `#` that could start a comment but isn't proven one or text: the sync refuses those. */
+export const unresolvedHashLines = (text) => parseBlocks(text).unresolved.map((h) => h.line + 1);
+
 function main() {
 	const files = process.argv.slice(2);
+	const mapUrl = new URL("sync-map.json", import.meta.url);
+	const { synced = {}, referenced = {}, quarantined = {} } = JSON.parse(readFileSync(mapUrl, "utf8"));
+	const syncedFiles = new Set([...Object.keys(synced), ...Object.keys(referenced), ...Object.keys(quarantined)]);
 	let targets;
 	if (files.length > 0) {
 		targets = files;
 	} else {
 		// Repo-wide runs skip quarantined files: they are known-bad copies whose upstream fix
 		// is tracked in sync-map.json — the lint's job is stopping NEW leaks from shipping.
-		const mapUrl = new URL("sync-map.json", import.meta.url);
-		const { quarantined = {} } = JSON.parse(readFileSync(mapUrl, "utf8"));
 		const skip = new Set(Object.keys(quarantined));
 		targets = [...walk("skills")].filter((f) => {
 			const rel = f.replaceAll("\\", "/");
@@ -237,11 +249,33 @@ function main() {
 		});
 	}
 	let failed = false;
+	let commented = false;
 	for (const file of targets) {
-		for (const hit of lintText(readFileSync(file, "utf8"))) {
+		const text = readFileSync(file, "utf8");
+		for (const hit of lintText(text)) {
 			console.error(`LEAK ${file}: ${hit}`);
 			failed = true;
 		}
+		if (!syncedFiles.has(posix.normalize(file.replaceAll("\\", "/")))) continue;
+		const lines = commentLines(text);
+		if (lines.length > 0) {
+			console.error(`COMMENT ${file}: ${lines.length} YAML comment line(s), first at line ${lines[0]}`);
+			commented = true;
+		}
+		const hashes = unresolvedHashLines(text);
+		if (hashes.length > 0) {
+			console.error(`HASH ${file}: ${hashes.length} line(s) with a # that may start a YAML comment, first at line ${hashes[0]}`);
+			commented = true;
+		}
+	}
+	if (commented) {
+		console.error(
+			"\nA synced file holds YAML comments, which the public bundles drop and the sync strips, or a #",
+		);
+		console.error(
+			"the outline can't place as a comment or as quoted or block text, which the sync refuses —",
+		);
+		console.error("re-run scripts/sync-schemas.mjs rather than editing the file by hand.");
 	}
 	if (failed) {
 		console.error(
@@ -258,6 +292,7 @@ function main() {
 		);
 		process.exit(1);
 	}
+	if (commented) process.exit(1);
 	console.log(`lint-schemas: ${targets.length} file(s) clean`);
 }
 
