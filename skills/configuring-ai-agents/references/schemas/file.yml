@@ -298,7 +298,7 @@ File:
         adaptor's code (the `blob: true` transfer path): with no `compressionFormat`,
         a file over 200 MB fails the record before encryption with `pgp_file_size_exceeded`
         ("The file size exceeds the maximum limit of 200 MB supported for PGP encryption." —
-        the adaptor's `errorStore.js` text); with `compressionFormat` set the adaptor skips that
+        the adaptor's error text); with `compressionFormat` set the adaptor skips that
         pre-check (the compressed size is not known up front) and the encryption service
         enforces its own 200 MB limit on the compressed file (`S3_FILE_SIZE_EXCEEDED`); a key
         the platform cannot use fails with the PGP service's own code (`PGP_PUBLICKEY_INVALID` /
@@ -311,12 +311,12 @@ File:
         The transfer forms for FTP, S3, the on-premise file system and the cloud file providers
         (Box, Dropbox, Google Drive, Azure Blob Storage, Google Cloud Storage, Azure Data Lake
         Storage Gen2, Celigo file storage) offer the Encrypt files control in both modes
-        (imports/subForms/fileAdvanced.js: 'pgpencrypt' visible for inputMode records and blob,
-        disabled until the connection holds a PGP key). The connection-side PGP section
-        (connections/subForms/fileAdvanced.js) is mounted by ftp.js, s3.js, filesystem.js,
-        celigoapis.ts, tp.js and the Box / Dropbox / Google Drive / Azure storage account
-        custom HTTP forms; the Google Cloud Storage (httpFramework.js) and ADLS Gen2 (http.js)
-        connection forms do not mount it, so on those two the key is set through the API. The
+        ('pgpencrypt' visible for inputMode records and blob,
+        disabled until the connection holds a PGP key). The connection-side PGP section is
+        mounted by the FTP, S3, on-premise file system, Celigo APIs and trading partner
+        connection forms and the Box / Dropbox / Google Drive / Azure storage account custom
+        HTTP forms; the Google Cloud Storage and ADLS Gen2 connection forms do not mount it,
+        so on those two the key is set through the API. The
         AS2, VAN and NetSuite file cabinet import forms do not carry the control.
       x-celigo-ai-guidance:
         - |-
@@ -608,7 +608,7 @@ File:
       default: false
       x-celigo-ui-override: >-
         Defaulted by the Azure Data Lake Storage Gen2 import form
-        (fieldDefinitions/resources/imports/azuredatalakestoragegen2.js: 'file.appendToExistingFile'
+        ('file.appendToExistingFile'
         defaultValue r?.file?.appendToExistingFile === true, shown only for file.type csv in
         records mode). When it is on, preSave clears file.compressionFormat, file.encrypt,
         file.pgp and the Content-Type header — append mode and compress/encrypt are exclusive

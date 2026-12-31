@@ -2,8 +2,8 @@ Webhook:
   type: object
   required: [verify]
   x-celigo-ui-override: >-
-    verify is required by the webhook listener form for every provider (exports/webhook.js:
-    verify required:true; on a connector-backed listener the form pre-fills it from the
+    verify is required by the webhook listener form for every provider (verify
+    required:true; on a connector-backed listener the form pre-fills it from the
     connector definition before saving). The API enforces it only when provider is custom or
     absent — 422 missing_required_field on webhook.verify, "verify is required for export type
     webhook, provider = custom". For the named providers probed (slack, shopify, github) it

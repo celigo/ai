@@ -60,7 +60,7 @@ Request:
             not: { required: [_connectionId] }
           then:
             x-celigo-ui-override: >-
-              The AI agent form (forms/definitions/ai/aiAgent.js preSave, with the Add tools picker)
+              The AI agent form (with the Add tools picker)
               offers and keeps Code Execution only on a BYOK agent whose model metadata declares
               supportsCodeExecution (a BYOK agent's existing tool also survives while that metadata
               is unavailable), and strips it from a Celigo AI agent on save. Encoded to mirror the
@@ -106,7 +106,7 @@ Request:
       then:
         x-celigo-ui-override: >-
           Required by the Azure Data Lake Storage Gen2 import form
-          (fieldDefinitions/resources/imports/azuredatalakestoragegen2.js: container
+          (container
           'file.directory.storageRootId_adls' is required:true and preSave persists it as
           file.directory.name; the full file path is required:true and preSave splits it into
           http.relativeURI (directory prefix) and file.fileName (basename)). Encoded to mirror
@@ -123,7 +123,7 @@ Request:
         then:
           x-celigo-ui-override: >-
             Required by the Google Cloud Storage import form
-            (fieldDefinitions/resources/imports/googlecloudstorage.js: bucket
+            (bucket
             'file.directory.storageRootId_gcs' is required:true). Encoded to mirror the form so
             builders produce connectable configurations.
           required: [file]

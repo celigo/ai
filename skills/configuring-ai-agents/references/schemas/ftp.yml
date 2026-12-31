@@ -69,7 +69,7 @@ Ftp:
       x-celigo-agent:
         - handlebars
       x-celigo-ui-override: >-
-        Required by the FTP import form (fieldDefinitions/resources/imports/ftp.js: ftp.directoryPath
+        Required by the FTP import form (ftp.directoryPath
         is required:true). Encoded to mirror the form so builders produce connectable configurations.
       description: |-
         Directory on the server where imported files are written, either absolute or relative to
@@ -215,7 +215,7 @@ Ftp:
         - handlebars
       x-celigo-ui-override: >-
         The FTP import form requires this once its "Use temp file" toggle is on
-        (fieldDefinitions/resources/imports/ftp.js: 'ftp.inProgressFileName' requiredWhen
+        ('ftp.inProgressFileName' requiredWhen
         ftp.useTempFile is true; blob mode 'ftp.blobInProgressFileName' requiredWhen
         ftp.blobUseTempFile is true). The toggles are form-only and are not saved — the form
         derives them from whether this field is set — so the API has no field to condition on

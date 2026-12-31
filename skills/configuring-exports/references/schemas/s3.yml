@@ -27,7 +27,7 @@ S3:
       type: string
       default: us-east-1
       x-celigo-ui-override: >-
-        Required by the S3 export form (fieldDefinitions/resources/exports/s3.js: s3.region is
+        Required by the S3 export form (s3.region is
         required:true, default us-east-1). Encoded to mirror the form so builders produce
         connectable configurations.
       description: |-
@@ -42,7 +42,7 @@ S3:
     bucket:
       type: string
       x-celigo-ui-override: >-
-        Required by the S3 export form (fieldDefinitions/resources/exports/s3.js: s3.bucket is
+        Required by the S3 export form (s3.bucket is
         required:true). Encoded to mirror the form so builders produce connectable configurations.
       description: |-
         S3 bucket to retrieve files from. The connection's AWS credentials must have

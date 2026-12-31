@@ -48,7 +48,7 @@ FTP:
       x-celigo-agent:
         - handlebars
       x-celigo-ui-override: >-
-        Required by the FTP export form (fieldDefinitions/resources/exports/ftp.js: ftp.directoryPath
+        Required by the FTP export form (ftp.directoryPath
         is required:true). Encoded to mirror the form so builders produce connectable configurations.
       description: |-
         Directory on the server to retrieve files from, either absolute or relative to the login

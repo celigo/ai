@@ -1027,7 +1027,7 @@ HTTP:
           x-celigo-ui-override: >-
             Semantics mirror the connection form, which labels the field "Wait time between
             HTTP requests" and requires the value in milliseconds
-            (fieldDefinitions/resources/connection.js 'http.rateLimit.limit').
+            (form field 'http.rateLimit.limit').
           description: |
             Minimum spacing between consecutive requests through the connection, in
             milliseconds, for APIs that cap request rate rather than concurrency. It only
@@ -1244,11 +1244,11 @@ HTTP:
       examples:
         - 6203a7e4f321d800129a1b8e
       x-celigo-ui-override: >-
-        Required by the connection form for oauth (subForms/httpOAuth.js: required true, iClient
+        Required by the connection form for oauth (required true, iClient
         filter provider custom_oauth2 — on a Google Cloud Storage connection's OAuth 2.0 auth type
         too, where Simple view pre-selects Celigo's published iClient and hides the picker — or
         googleserviceaccount / azureserviceprincipal for the GCS Google service account and ADLS
-        Gen2 variants) and for awsIam (subForms/httpAwsIam.js: required true,
+        Gen2 variants) and for awsIam (required true,
         filter provider awsIam). For oauth the API creates the connection without it and the
         authorization is completed afterward; for awsiam the API also rejects its absence (see
         the if/then rule on this schema).

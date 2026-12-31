@@ -222,10 +222,9 @@ Rdbms:
         always, with the option disabled (and bulk_insert the default) while the connection routes
         through an on-premise agent (_agentId), its mssql.authType is not azure-service-principal,
         or its azuresynapse.staging lacks adlsGen2.storageAccount, adlsGen2.container or folder
-        (imports/rdbms/azuresynapse.js getSynapseBulkLoadGap, no flag); Microsoft Fabric Warehouse
+        (no flag); Microsoft Fabric Warehouse
         always, with the option disabled (and bulk_insert the default) while the connection's
-        fabric.staging.strategy is not onelake (imports/rdbms/fabricdatawarehouse.js
-        stagingBlocksBulkLoad, no flag); Google BigQuery,
+        fabric.staging.strategy is not onelake (no flag); Google BigQuery,
         Microsoft SQL Server (cloud connections only) and Amazon Redshift when the account's
         enableSizeBasedAggregation feature flag is on for that database (Redshift only once its
         updated import form has reached the account as well) — and to bulk_insert otherwise.
