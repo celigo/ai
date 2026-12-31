@@ -150,9 +150,13 @@ Delta:
         Record timestamp field(s) compared against the export's checkpoint, {{lastExportDateTime}},
         to identify changed records. Accepts a single field or multiple comma-separated fields, processed
         sequentially — useful when different operations update different timestamp fields.
-        If the flow's own downstream steps update the exported records, add export criteria
-        that exclude already-processed records (or use a creation-time field for process-once
-        flows) so each run doesn't re-export what the previous run wrote. Not supported on
+        If the flow's own downstream steps save the exported records, a modification-time field
+        makes each run export again what the previous run saved. Give each such step an input
+        filter that lets a record through only when the value it writes is missing or different,
+        and make the export return the field that holds this value (without it the filter finds
+        every value missing): a record the flow saved is then exported once more, is not saved
+        again, and stays out until something else changes it. Use a creation-time field instead
+        when each record is to be exported once. Not supported on
         HTTP exports: embed {{lastExportDateTime}} in the relativeURI or body instead; an HTTP
         export saved with dateField is refused with 422 "Unsupported dateField in
         export.delta.dateField". For Salesforce this
@@ -171,6 +175,39 @@ Delta:
           - Can reference a single field or multiple comma-separated fields
           - Field(s) must exist in the source system and contain valid date/time values
           - When multiple fields are specified, they are processed sequentially
+        - |-
+          ## SELF-TRIGGERING FLOWS (WRITE-BACK TO SOURCE)
+
+          When a downstream step in the same flow saves the exported records
+          (status stamps, processed flags, enrichment writes), a
+          modification-time dateField re-qualifies every record the flow
+          touches — each run re-exports everything the previous run
+          processed, duplicating downstream effects and re-billing
+          per-record steps such as AI agents. Saving the value the record
+          already holds re-qualifies it too. Remedies, in order of
+          preference:
+
+          1. Keep the modification-time field and give the write-back step an
+             input filter that lets a record through only when the stored
+             value is missing or different from the one to write. Make sure
+             the export's output includes the stored field: on a record
+             without it the filter finds the value missing, every record is
+             saved, and the loop goes on. A record the flow saved comes back
+             in one more run, is not saved again, and after that comes back
+             only when something else changes it.
+          2. Export criteria on the field the write-back sets (e.g. "sync
+             status is empty") ONLY when a later edit clears that field
+             again. On a value that stays once it is written, such as the
+             other application's id, they exclude the record for good, its
+             later edits included.
+          3. Switch to a creation-time field ONLY when the intent is to
+             process each record exactly once — this changes semantics, and
+             genuine edits to records will no longer be picked up.
+
+          Writes that do not save the exported record do not re-qualify it —
+          for example, attaching a NetSuite User Note through the Celigo
+          bundle's usernotes mapping does not save the parent record, so its
+          modification timestamp is unchanged.
         - |-
           ## IMPLEMENTATION PATTERNS
 
@@ -191,11 +228,10 @@ Delta:
           - Useful when different operations update different timestamp fields
           - Handles cases where some records only have creation timestamps
 
-          ###CRITICAL ADAPTOR-SPECIFIC INSTRUCTION:
-          - The adaptor type is HTTP. For HTTP exports, the "dateField" property MUST NOT be included in the delta configuration.
-          - HTTP exports use the {{lastExportDateTime}} variable directly in the relativeURI or body instead of dateField.
-          - DO NOT include "dateField" in your response. If you include it, the save is refused with
-            422 "Unsupported dateField in export.delta.dateField".
+          ### HTTP Exports
+          - Never send "dateField": the save is refused with 422
+            "Unsupported dateField in export.delta.dateField".
+          - Use the {{lastExportDateTime}} variable in the relativeURI or body instead.
 
           Example HTTP query with implicit delta:
           ```
@@ -213,40 +249,6 @@ Delta:
           different endpoint -- an unknown field name causes an
           "unknown property" / "invalid column" error that surfaces only
           at run time.
-
-          For Salesforce, this field is required and has the following default values:
-          - LastModifiedDate
-          - CreatedDate
-          - SystemModstamp
-          - LastActivityDate
-          - LastViewedDate
-          - LastReferencedDate
-          Also, any custom fields that are not listed above but are timestamp fields will be added to the default values.
-          ```
-        - |-
-          ## SELF-TRIGGERING FLOWS (WRITE-BACK TO SOURCE)
-
-          When a downstream step in the same flow saves the exported records
-          (status stamps, processed flags, enrichment writes), a
-          modification-time dateField re-qualifies every record the flow
-          touches — each run re-exports everything the previous run
-          processed, duplicating downstream effects and re-billing
-          per-record steps such as AI agents. Remedies, in order of
-          preference:
-
-          1. Keep the modification-time field and add export criteria that
-             exclude records already carrying the flow's own write — usually
-             the very field the write-back sets (e.g. "sync status is
-             empty"). This preserves update-capture semantics while making
-             the flow idempotent.
-          2. Switch to a creation-time field ONLY when the intent is to
-             process each record exactly once — this changes semantics, and
-             genuine edits to records will no longer be picked up.
-
-          Writes that do not save the exported record do not re-qualify it —
-          for example, attaching a NetSuite User Note through the Celigo
-          bundle's usernotes mapping does not save the parent record, so its
-          modification timestamp is unchanged.
       examples: ["lastModifiedDate", "updatedAt", "modifiedOn", "createdAt,lastModified"]
     dateFormat:
       type: string

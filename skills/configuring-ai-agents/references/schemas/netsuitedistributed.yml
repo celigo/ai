@@ -247,9 +247,11 @@ NetsuiteDistributed:
 
               `["internalid","anyof","{{{id}}}"]`
 
-              Same as above but uses `anyof` to match an internal-id from a
-              comma-separated list value.  `anyof` is only available via the
-              expression form (the simple `operator` field doesn't carry it).
+              Same as above but uses `anyof`, which also takes several ids, each
+              as a value of its own (`["internalid","anyof","17","18"]`) — not
+              joined in one value: `17,18` is a text, and NetSuite ignores it.
+              `anyof` is only available via the expression form (the simple
+              `operator` field doesn't carry it).
 
               ### Lookup by external ID
 
@@ -313,6 +315,25 @@ NetsuiteDistributed:
               empty: key it on a value every record carries (the source id stored
               as `externalid`), or route records without a destination id to a
               separate `add` import.
+            - |-
+              ## A text in the internal id overwrites an unrelated record
+
+              NetSuite ignores an `internalid` criterion whose value is not a
+              number (a SKU, a document number, `17,18`): the search runs as
+              if every record met it, so alone, or joined by `OR`, it matches
+              several records. With
+              `["internalid","is","{{{ref}}}"]` and a text in `ref`, `addupdate`
+              updated an existing record the source never named and answered
+              success, on `suiteapp2.0`, `suiteapp1.0` and `suitebundle`;
+              `update` did the same on the last two and failed the record with
+              `More than one match` on `suiteapp2.0`. Unless the source can
+              only send an id, let the criterion see digits only:
+
+              `["internalid","is","{{#if (regexMatch (join '' ref '') '^[0-9]+$')}}{{{ref}}}{{else}}0{{/if}}"]`
+
+              With it, a text or an absent `ref` created a record and a real id
+              updated that record, on all three. Keep `0` as the value that
+              matches nothing: a word there is a text too.
             - |-
               ## Body-level only
 
@@ -2207,7 +2228,8 @@ NetsuiteDistributed:
                 "<fallback internal id>"]]{{/if}}` routes records without a
                 key to a fallback record while records with a key keep
                 fail-on-miss; or render a value that can never match in the
-                else branch and set `allowFailures: true` with `default`; or,
+                else branch (`0` on `internalid`, never a text) and set
+                `allowFailures: true` with `default`; or,
                 when the field may simply be left out for such records, set
                 `discardIfEmpty: true` on the mapping row — an empty rendered
                 key then skips the row before the search, the `isempty`
@@ -2220,6 +2242,27 @@ NetsuiteDistributed:
                 `allowFailures` is true; on a row with `discardIfEmpty: true`
                 neither happens — the empty extract skips the row before the
                 search and the field is left out of the request.
+              - |-
+                ## A text compared with an internal id is ignored: `More than one match`
+
+                NetSuite ignores a criterion that compares `internalid`, or
+                a record field such as `entity`, `location` or `createdfrom`,
+                with a value that is not a number: the search runs as if
+                every record met it. Joined by `AND`, the other criteria
+                decide alone. Alone, or joined by `OR`, it matches several
+                records, even beside a criterion that matches none:
+                `[["tranid","is","{{{ref}}}"],"OR",["internalid","is","{{{ref}}}"]]`
+                with a text in `ref` that is no transaction's number fails
+                the record with `More than one match for "<rendered criteria>"`.
+                The error is no sign that any record holds the value. Search the
+                field that holds the text and leave the internal id out, or
+                let its criterion see digits only:
+                `["internalid","is","{{#if (regexMatch (join '' ref '') '^[0-9]+$')}}{{{ref}}}{{else}}0{{/if}}"]`.
+                `0` matched no record on `internalid`; on a transaction's
+                `item` it matched several. In the lookup of a sublist's
+                first row, put a criterion with a plain
+                `<array>[*].<field>` before that guard (the section on a
+                block helper in the first sublist row says why).
               - |-
                 ## A `suiteapp2.0` lookup's Settings form lists nine operators; Handlebars or `isnot` as the operator showed an error in place of the filter
 

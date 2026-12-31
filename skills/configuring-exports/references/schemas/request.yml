@@ -29,7 +29,7 @@ Request:
     then:
       x-celigo-ui-override: >-
         Required by the Azure Data Lake Storage Gen2 export form
-        (fieldDefinitions/resources/exports/azuredatalakestoragegen2.js: 'file.directory.storageRootId_adls'
+        ('file.directory.storageRootId_adls'
         is required:true and preSave persists it as file.directory.name; the directory path in
         http.relativeURI is required:false). Encoded to mirror the form so builders produce
         connectable configurations.
@@ -45,7 +45,7 @@ Request:
       then:
         x-celigo-ui-override: >-
           Required by the Google Cloud Storage export form
-          (fieldDefinitions/resources/exports/googlecloudstorage.js: bucket 'file.directory.storageRootId_gcs'
+          (bucket 'file.directory.storageRootId_gcs'
           is required:true and prefix 'file.directory.id' is required:true; preSave forces
           file.directory.pathMode to directoryId). Encoded to mirror the form so builders
           produce connectable configurations.

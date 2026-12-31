@@ -68,7 +68,7 @@ Jdbc:
         Required by the JDBC import form (jdbc.queryType is required:true). The form starts a new
         import on bulk_load on NetSuite Analytics Warehouse always, and on Databricks while the
         account's enableSizeBasedAggregation feature flag is on for databricks and the connection
-        doesn't route through an on-premise agent (imports/jdbc.js applyDatabricksBulkLoad); a
+        doesn't route through an on-premise agent; a
         Databricks form that doesn't offer it starts on bulk_insert. Encoded to mirror the form so
         builders produce connectable configurations.
       description: |

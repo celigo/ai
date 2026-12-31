@@ -2460,7 +2460,7 @@ File:
       default: false
       x-celigo-ui-override: >-
         Defaulted by the Azure Data Lake Storage Gen2 export form
-        (fieldDefinitions/resources/exports/azuredatalakestoragegen2.js: 'file.includeSubdirectories'
+        ('file.includeSubdirectories'
         defaultValue r?.file?.includeSubdirectories === true, visible only for that assistant).
         The API stores the flag on any file export; the form offers it for ADLS Gen2 only.
       description: |-

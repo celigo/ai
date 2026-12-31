@@ -22,8 +22,8 @@ As2:
       x-celigo-agent:
         - handlebars
       x-celigo-ui-override: >-
-        Required by the AS2 import form (fieldDefinitions/resources/imports/as2.js:
-        as2.fileNameTemplate is required:true, default 'file-{{timestamp}}'). Encoded to mirror
+        Required by the AS2 import form (as2.fileNameTemplate
+        is required:true, default 'file-{{timestamp}}'). Encoded to mirror
         the form so builders produce connectable configurations.
       description: |-
         Handlebars template that names the file carrying each AS2 message payload. The rendered

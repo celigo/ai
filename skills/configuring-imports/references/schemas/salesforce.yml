@@ -103,6 +103,27 @@ Salesforce:
                 ``data.<field>`` are not defined in the clause and are written
                 as ``null``. On a one-to-many import the record is the child,
                 and its parent's fields are under ``_PARENT``.
+              - |-
+                ``{{{string <field>}}}`` writes an empty, null or missing
+                value as ``null`` (``idLookup.whereClause`` lists the other
+                typed words that do), and ``(<Field> = null)`` matches every
+                record whose field is empty. One such record is taken as the
+                match: the mapped field gets the value of a record that has
+                nothing to do with the incoming one. When several match,
+                ``allowFailures`` decides: ``false`` fails the record with
+                ``lookup_conflict`` — "Multiple matches found for lookup.",
+                which names neither the lookup nor the value; ``true`` writes
+                the first record's value; not set, the mapped field takes
+                ``default`` or is left out of the request. A field of a list
+                (``{{{string item[*].sku}}}``) is searched line by line, so
+                one line without the value is enough for any of these — a
+                line added by a pre-map hook included.
+              - |-
+                Where the value can be missing, exclude empty fields in the
+                clause itself, ``((<Field> != null) AND (<Field> = {{{string
+                <field>}}}))``: a missing value then matches no record, and
+                ``allowFailures`` and ``default`` say what the mapped field
+                takes.
           map:
             type: [object, 'null']
             description: |
@@ -113,26 +134,48 @@ Salesforce:
           default:
             type: [string, 'null']
             description: |
-              Value returned when the SOQL query matches no records. When
-              omitted and ``allowFailures`` is false, an unmatched lookup
-              fails the record. A save refuses a non-empty ``default`` beside
-              an explicit ``allowFailures: false`` (422 ``not_supported``,
-              "Lookups with default set can not have allowFailures explicitly
-              set to false.").
+              Value the mapped field takes when the SOQL query matches no
+              record and, while ``allowFailures`` is not set, when it matches
+              several. With ``allowFailures: true`` several matches write the
+              first record's value instead, whatever ``default`` holds.
+              ``null`` and an empty string are both sent as ``null``. A save
+              refuses a non-empty ``default`` beside an explicit
+              ``allowFailures: false`` (422 ``not_supported``, "Lookups with
+              default set can not have allowFailures explicitly set to
+              false.").
           allowFailures:
             type: boolean
             description: |
-              When true, a lookup miss (no matching record and no ``default``)
-              is tolerated — the mapped field resolves to ``null`` and the
-              import continues. When false (default), a miss halts processing
-              for the record.
+              What an import does when the lookup does not match exactly one
+              record.
+
+              - ``false``: no match fails the record with ``lookup_error``,
+                several matches with ``lookup_conflict``.
+              - ``true``: no match writes ``default``, or leaves the mapped
+                field out of the request when no ``default`` is set. Several
+                matches write the first record's value.
+              - Not set: neither fails the record. The mapped field takes
+                ``default``, or is left out when no ``default`` is set.
+            x-celigo-ai-guidance:
+              - |-
+                Send ``allowFailures: false`` where a record must not be
+                written without the looked-up value. Not set is not the same
+                as ``false``: the record is written with ``default`` in the
+                mapped field, or without the field when no ``default`` is
+                set, and the lookup reports nothing.
+              - |-
+                Not a remedy for "Multiple matches found for lookup." on its
+                own: with ``allowFailures: true`` an ambiguous lookup writes
+                the value of the first matching record and reports nothing.
+                Narrow ``whereClause`` until it matches one record — for a
+                value that can be missing, with ``(<Field> != null) AND`` —
+                and let ``allowFailures`` decide the case of no match.
           useDefaultOnMultipleMatches:
             type: boolean
             description: |
-              Controls behaviour when the SOQL query matches more than one
-              record. When true, the ``default`` value is returned instead of
-              raising an ambiguous-match error. When false (default), multiple
-              matches are treated as a failure.
+              Not stored for a Salesforce import: a save accepts the field and
+              drops it. ``allowFailures`` and ``default`` decide what the
+              mapped field takes when several records match.
       type: array
       x-celigo-agent:
         - lookup
@@ -668,6 +711,8 @@ Salesforce:
           x-celigo-ai-guidance:
             - |-
               Compare a Salesforce field with a record value through a typed reference, `{{{<type> <field>}}}`, with no quotes around it. `string`, `id`, `reference`, `picklist`, `multipicklist`, `email`, `phone`, `textarea` and `address` write the value in single quotes with apostrophes escaped (`{{{string Name}}}` on `O'Brien` writes `'O\'Brien'`); `double`, `int`, `currency` and `percent` write a bare number; `boolean` writes `true` or `false`. For `string`, `double`, `int` and `boolean`, an empty, null or missing value is written as `null`.
+            - |-
+              `(<Field> = null)` matches every Salesforce record whose field is empty, so a record without the value finds records that have nothing to do with it. Several such records: `update` and `addupdate` fail the record with `lookup_conflict` — "Multiple matches found for lookup.", which names neither the clause nor the value — and an `insert` with `ignoreExisting` skips the record as existing. Exactly one, seen with `api: rest`: `update` and `addupdate` write the incoming record's values to that Salesforce record, and no error says so, and an `insert` with `ignoreExisting` skips the record; with `api: compositerecord` the same was seen for `addupdate`. Where the value can be missing, exclude empty fields in the clause: `((<Field> != null) AND (<Field> = {{{string <field>}}}))` matches no record for it — `addupdate` then creates a record, and `update` fails with `lookup_error`, in a message that names the object and the query conditions.
             - |-
               Choose the typed word by the Salesforce field being compared. Salesforce refuses a mismatch for every record with `INVALID_FIELD`, in a message that names the field's type: a bare number against the text field `Name` answers "value of filter criterion for field 'Name' must be of type string and should be enclosed in quotes", and a quoted value against a number field or a checkbox answers "must be of type integer and should not be enclosed in quotes" or "must be of type boolean and should not be enclosed in quotes".
             - |-
