@@ -67,23 +67,24 @@ jobs:
           done
 
       # Registry versions are immutable — publishing an already-published
-      # version fails. Skip cleanly when the registry's latest for this name
-      # already equals server.json (e.g. server.json edited without a version
-      # bump). An empty lookup means the server is not listed yet, which must
-      # proceed — that is the first publish.
+      # version fails. Skip cleanly when any registry entry for this name
+      # already carries server.json's version (e.g. server.json edited without
+      # a version bump). The registry does not return entries newest first, so
+      # every entry is checked. An empty lookup means the server is not listed
+      # yet, which must proceed — that is the first publish.
       - name: Skip when the registry already has this version
         id: guard
         if: inputs.dry_run != true
         run: |
           name=$(jq -r '.name' server.json)
           version=$(jq -r '.version' server.json)
-          latest=$(curl -fsSL "https://registry.modelcontextprotocol.io/v0.1/servers?search=${name}" \
-            | jq -r --arg n "$name" '[.servers[]? | select(.server.name == $n)] | first | .server.version // empty')
-          if [ "${latest}" = "${version}" ]; then
+          listed=$(curl -fsSL "https://registry.modelcontextprotocol.io/v0.1/servers?search=${name}" \
+            | jq -r --arg n "$name" --arg v "$version" '[.servers[]? | select(.server.name == $n and .server.version == $v)] | first | .server.version // empty')
+          if [ "${listed}" = "${version}" ]; then
             echo "registry already lists ${name}@${version} — skipping publish"
             echo "publish=false" >> "$GITHUB_OUTPUT"
           else
-            echo "registry latest for ${name}: '${latest:-not listed yet}' — will publish ${version}"
+            echo "registry has no ${name}@${version} — will publish ${version}"
             echo "publish=true" >> "$GITHUB_OUTPUT"
           fi
 
