@@ -366,7 +366,7 @@ Stringified JSON auto-deserializes, so jsonParse is usually not required.
 Textual fields like relative URI and mapper expressions use jsonParse to extract primitives/iterate.
 
 ### jsonSerialize (alias: jsonStringify)
-Use jsonSerialize to convert any object or array into a JSON-formatted string in Celigo. `jsonStringify` is an alias for the same helper — they behave identically; prefer `jsonSerialize` in new templates. This is especially handy when you need to pass an entire record or a subset of fields as JSON—such as creating a JSON payload for an HTTP request. The syntax is typically {{{jsonSerialize yourObject}}} to ensure raw, unformatted output.
+Use jsonSerialize to write a value as JSON in Celigo: an object or array, or a single number, boolean, null or text. `jsonStringify` is an alias for the same helper — they behave identically; prefer `jsonSerialize` in new templates. This is especially handy when you need to pass an entire record or a subset of fields as JSON—such as creating a JSON payload for an HTTP request. The syntax is typically {{{jsonSerialize yourObject}}} to ensure raw, unformatted output.
 
 Usage
 
@@ -403,7 +403,7 @@ Some APIs want nested data as a string. Quote the serialization: in a JSON body 
 
 Tip
 
-Always confirm the data you pass to jsonSerialize is an actual object or array. If you pass a string, it will be wrapped in quotes, which might not be what you intend. If the object can be missing, guard the call, because jsonSerialize on a missing object fails the record: {{#if record.items}}{{{jsonSerialize record.items}}}{{/if}}.
+In a JSON body it also sends one field with its own type: {"qty": {{{jsonSerialize record.qty}}} } sends the number 5 as 5 and the text 5 as "5". Text comes out with its own quotes, so never put quotes around the triple-brace form. If the value can be missing, guard the call, because jsonSerialize on a missing field fails the record: {{#if record.items}}{{{jsonSerialize record.items}}}{{/if}}.
 
 Triple braces ({{{ }}}) are recommended if you need raw JSON output for downstream systems or logging.
 

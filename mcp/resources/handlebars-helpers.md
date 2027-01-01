@@ -360,7 +360,7 @@ Patterns are JavaScript-style. Avoid lookbehind/lookahead assertions — they ar
 Often paired with `#with` for property access: `{{#with (jsonParse record.payload)}}{{shardid}}{{/with}}`.
 
 ### jsonSerialize
-`{{{jsonSerialize objectToSerialize}}}` — serialize an object or array into a JSON string. Use triple braces. To send it as a JSON *string* value, quote it: `"items": "{{jsonSerialize record.items}}"` (double braces JSON-escape it at run time) and `"items": "{{{jsonEncode (jsonSerialize record.items)}}}"` send the same text.
+`{{{jsonSerialize value}}}` — write a value as JSON: an object or array, or one number, boolean, null or text with its own type. Use triple braces without quotes around them (text brings its own). To send an object or array as a JSON *string* value, quote it: `"items": "{{jsonSerialize record.items}}"` (double braces JSON-escape it at run time) and `"items": "{{{jsonEncode (jsonSerialize record.items)}}}"` send the same text.
 `{{{jsonSerialize record.items}}}` → `[{"sku":"ITEM001","quantity":2},{"sku":"ITEM002","quantity":1}]`
 
 ---
