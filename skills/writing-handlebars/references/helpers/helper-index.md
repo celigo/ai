@@ -44,7 +44,7 @@ A name that isn't a platform helper fails the render with 422 `Missing helper: "
 | `join` | [string](string.md) | Join array elements with separator |
 | `jsonEncode` | [encoding](encoding.md) | Escape a string for use inside a JSON string (adds no quotes) |
 | `jsonParse` | [encoding](encoding.md) | Parse JSON string to object |
-| `jsonSerialize` | [encoding](encoding.md) | Serialize object to JSON string (alias: `jsonStringify`) |
+| `jsonSerialize` | [encoding](encoding.md) | Write an object, an array or a single value as JSON (alias: `jsonStringify`) |
 | `lookup` | [array](array.md) | Read a lookup defined on the same import step (`{{lookup.<name>}}`); not an array search |
 | `lowercase` | [string](string.md) | Convert string to lowercase |
 | `modulo` | [math](math.md) | Remainder of division |
