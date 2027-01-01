@@ -25,10 +25,15 @@ PageGenerator:
           - Pagination and filtering rules
     schedule:
       type: string
+      maxLength: 256
       description: |-
         Cron expression for this specific generator, overriding the flow's main schedule —
         in the format of the flow's `schedule` (six fields, `?` first), and read by the
-        scheduler the same way, a five-field value included.
+        scheduler the same way, a five-field value included. On a PUT, one longer than 256
+        characters fails with `422 invalid_value`, and the message repeats only its first 256.
+        Free text such as `every 5 minutes` fails with `422 invalid_value` here too, not with
+        the `422 schedule_not_supported` that the flow's `schedule` answers. Both errors name
+        the generator, `pageGenerators[i]`, as the field, without `.schedule`.
         When omitted, the generator inherits the flow's schedule. It is read in the flow's
         `timezone`, and a flow with no flow-level `schedule` still runs on it. PATCH reaches
         the flow-level `/schedule` and `/timezone` but not this field, so changing it is a full

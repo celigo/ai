@@ -596,8 +596,9 @@ Http:
           accepts ``{{{jsonSerialize record}}}}``, but every record then fails with
           ``handlebars_template_parse_error``.
           Avoid bare ``{{{jsonSerialize record}}}`` with no wrapper — leave the field undefined instead.
-          Also avoid wrapping a single post-mapped scalar field in ``jsonSerialize`` (e.g.
-          ``{{{jsonSerialize record.<scalar>}}}``) — that pattern is brittle.
+          A single field that has to keep its own type (a number, a boolean, an object, an
+          array) is written ``{{{jsonSerialize record.<field>}}}`` outside quotes — see
+          "One field with its own type".
         - |-
           In a body sent as ``json``, write a string value with double braces inside the quotes
           (``"{{record.name}}"``): double braces JSON-escape the value at run time, with no HTML
@@ -737,39 +738,41 @@ Http:
           Example shape:
           ``{"header": {"sellerId": "{{connection.http.unencrypted.sellerId}}"}, "messages": [{{#each data}}{"sku": "{{sku}}", "qty": {{quantity}} }{{/each}}]}``
         - |-
-          ## Anti-pattern — DO NOT wrap a post-mapped scalar in jsonSerialize
+          ## One field with its own type — jsonSerialize outside quotes
 
-          Do NOT use ``{{{jsonSerialize record.<scalar_field>}}}`` or
-          ``{{{jsonSerialize (getValue "record.<scalar_field>")}}}`` where
-          the path resolves to a scalar string / number.  The exact path
-          depends on the destination's mapped shape — flat fields like
-          ``record.sku`` or ``record.total``, or nested fields like
-          ``record.line.qty`` if the mapping nests under ``line``.  The
-          anti-pattern is the ``jsonSerialize`` wrap, not any particular
-          path shape.
+          In a body sent as ``json`` the form decides the type one mapped
+          field is sent with:
 
-          - Essentially never needed.
-          - Failure mode: the body validator sees the PRE-mapped sample
-            shape, can't resolve the post-mapped path during validation,
-            and ``jsonSerialize`` on an unresolved path raises
-            ``Helper {{jsonSerialize}} expects an argument`` — the
-            template fails validation even when it would render at
-            runtime.  Variations (``getValue`` wrappers, alternate paths)
-            fail the same way.
+          - ``"name": "{{record.name}}"`` sends text, whatever the field
+            holds: the number 5 as ``"5"``, an object as
+            ``"[object Object]"``. Use it for text.
+          - ``"qty": {{{jsonSerialize record.qty}}}`` — triple braces, no
+            quotes — sends the value with its own type: a number, a
+            boolean, null, an object, an array, or text as quoted text.
+            A record without the field fails with
+            ``handlebars_template_parse_error`` (``Helper
+            {{jsonSerialize}} expects an argument``).
+          - ``"id": {{record.id}}`` — no quotes, no helper — puts the
+            value into the JSON as it is written: a number, a boolean and
+            null keep their type, and text goes as the JSON value it
+            spells (``"72"`` as the number 72, ``"true"`` as true). An
+            empty or missing value, text that is no JSON value (``"A-1"``,
+            ``"007"``), an object or an array fails with
+            ``invalid_json``.
 
-          If you find yourself wanting to reference a per-field
-          post-mapped scalar wrapped in ``jsonSerialize``, your situation
-          is almost certainly the "leave body undefined" case (the
-          destination just wants the mapped record) or Pattern C
-          (use ``{{sku}}`` / ``{{quantity}}`` directly without
-          ``jsonSerialize`` inside a per-message envelope).  To embed a
-          scalar in a JSON string literal in a body sent as ``json``, use
-          double braces inside the quotes (``"{{record.<field>}}"``)
-          WITHOUT ``jsonSerialize``; triple braces there fail on a quote,
-          backslash, newline or tab in the value. In a body sent as
-          ``urlencoded`` write ``"{{{jsonEncode record.<field>}}}"``
-          instead (see the form-encoded section below). The anti-pattern
-          is specifically the ``jsonSerialize`` wrap.
+          Never put quotes around the helper: ``"{{{jsonSerialize
+          record.name}}}"`` fails with ``invalid_json`` for text, an
+          object or an array.
+
+          Without quotes the expression often stands before a ``}`` of
+          the JSON. Put a space or a line break between them
+          (``{{record.id}} }``): flush against it the template fails to
+          parse. JSON ignores the space.
+
+          When the destination takes the whole mapped record, leave the
+          body undefined instead of listing its fields. In a body sent as
+          ``urlencoded`` write text as ``"{{{jsonEncode record.<field>}}}"``
+          (see the form-encoded section below).
         - |-
           ## Multipart/form-data uploads are a different body contract
 

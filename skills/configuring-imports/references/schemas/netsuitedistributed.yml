@@ -423,10 +423,11 @@ NetsuiteDistributed:
           `suitebundle` sent what it rendered. A `suiteapp2.0` import run sent what the
           platform's own mapper returned for the record — the mapper a script reaches with
           `imports.runMapping`, which writes nothing — so on `suiteapp2.0` a row the preview
-          renders is not proof of what a run sends. Rows observed to differ: a date setting
-          (`fields[].extractDateFormat`), a Handlebars helper and a body row that reads
-          `<array>[*].<field>` (both under `fields[].extract`), a row condition
-          (`fields[].conditional`), and — when the source record is itself an array of
+          renders is not proof of what a run sends. Rows observed to differ include a date
+          setting (`fields[].extractDateFormat`), a Handlebars helper and a body row that
+          reads `<array>[*].<field>` (both under `fields[].extract`), a row condition
+          (`fields[].conditional`), a Handlebars row in a sublist
+          (`lists[].fields[].extract`), and — when the source record is itself an array of
           rows — a row or a lookup key that reads the rows as `[*].<field>`
           (`lists[].fields[].extract`, `lookups[].expression`).
       properties:
@@ -680,9 +681,11 @@ NetsuiteDistributed:
               dataType:
                 type: string
                 description: |
-                  Data type hint for the field value (e.g., "string", "number", "date", "boolean").
+                  Data type hint for the field value (e.g., "string", "number", "boolean").
                   Omit it on a multiselect reference row (`internalId: true`), which takes an array
-                  of numeric internal ids.
+                  of numeric internal ids. On `restletVersion: suiteapp2.0` leave it out of a body
+                  row with an `extractDateFormat` too: in the platform's mapper `dataType: "date"`
+                  made the value null (see `extractDateFormat`).
                 x-celigo-ai-guidance:
                   - |-
                     On a multiselect reference row, `dataType: "stringarray"` with an array of string
@@ -772,8 +775,22 @@ NetsuiteDistributed:
                 description: |
                   Date format of the extracted value, as a Moment.js pattern
                   (e.g., "MM/DD/YYYY", "YYYY-MM-DDTHH:mm:ssZ"). Used to parse date
-                  strings a plain-path `extract` reads from source data.
+                  strings a plain-path `extract` reads from source data. On
+                  `restletVersion: suiteapp2.0` leave `dataType` out of a body row that sets
+                  this: in the platform's mapper `dataType: "date"` made the value null, for a
+                  bare date (`2026-11-01` with `YYYY-MM-DD`) and for a timestamp
+                  (`2026-11-01T20:00:00Z` with `YYYY-MM-DDTHH:mm:ssZ`) alike. With no `dataType`
+                  the two mapped to `2026-11-01T00:00:00Z` and `2026-11-01T20:00:00Z`.
                 x-celigo-ai-guidance:
+                  - |-
+                    On `restletVersion: suiteapp2.0`, in the platform's mapper (`imports.runMapping`),
+                    `dataType: "date"` made a body row null, not the bare date:
+                    `{"generate": "trandate", "extract": "tranDate", "dataType": "date", "extractDateFormat": "YYYY-MM-DD"}`
+                    gave `null` for `2026-11-01`, and a row with `dataType: "date"` and
+                    `YYYY-MM-DDTHH:mm:ssZ` gave `null` for `2026-11-01T20:00:00Z` (noon in the
+                    business day's time zone, written in UTC). Leave `dataType` out: without it the
+                    two rows gave `2026-11-01T00:00:00Z` and `2026-11-01T20:00:00Z`. Which day
+                    NetSuite stores for either value was not confirmed with an import run.
                   - |-
                     Probed on `restletVersion: suiteapp2.0`: a plain-path row's value was
                     parsed with the pattern and sent as an ISO 8601 moment. In an import run
@@ -1109,12 +1126,17 @@ NetsuiteDistributed:
                     `suitebundle` alike. `immutable: true` does not do this (see `immutable`).
                   - |-
                     On `restletVersion: suiteapp2.0` a `record_created` row needs the import's own
-                    search for the existing record. With no `internalIdLookup`, an import run with
-                    `operation: add` failed the record with `dynamic_mapping_not_supported` — `The
-                    mapping condition:"record_created" not supported for the operation` — and
-                    `imports.runMapping` returned that error on `add`, `update` and `addupdate`
-                    alike, while the mapping preview, a `suiteapp1.0` run and a `suitebundle` run
-                    applied the row.
+                    search for the existing record. On `operation: add`, `imports.runMapping` adds
+                    that search only when `ignoreExisting` is true; an `internalIdLookup` alone does
+                    not add it. With no `internalIdLookup`, an import run with `operation: add`
+                    failed the record with
+                    `dynamic_mapping_not_supported` — `The mapping condition:"record_created" not
+                    supported for the operation` — and `imports.runMapping` returned that error on
+                    `add`, `update` and `addupdate` alike, while the mapping preview, a
+                    `suiteapp1.0` run and a `suitebundle` run applied the row. On `add` with an
+                    `internalIdLookup`, `imports.runMapping` returned the same error without
+                    `ignoreExisting`, and applied the row and added the search with
+                    `ignoreExisting: true`.
                   - |-
                     The condition is one of the fixed `when` values — there is no
                     predicate over a source field ("when `customer.id` is not empty",
@@ -1353,8 +1375,11 @@ NetsuiteDistributed:
                           row is the one exception — see
                           `netsuite_da.lookups[].expression`). An empty render
                           is sent as an empty value unless `discardIfEmpty` omits
-                          the field; in the preview, a sublist whose only row renders
-                          empty for a line omits that line from the output, while
+                          the field. On `restletVersion: suiteapp2.0`,
+                          `imports.runMapping` left the field out of a line whose
+                          `{{#if}}` branch rendered empty, with no `discardIfEmpty` on
+                          the row (see below). In the preview, a sublist whose
+                          only row renders empty for a line omits that line from the output, while
                           beside another line row the line is returned with the
                           empty value. An
                           arithmetic helper on a line that lacks the field renders
@@ -1395,8 +1420,8 @@ NetsuiteDistributed:
                           Handlebars form wrote each number as a string (`"3"`),
                           and the fixed-position paths `weights.0` / `weights[0]`
                           kept it a number (`3`). Every form in the two entries
-                          rendered alike on the three RESTlet versions
-                          (`suiteapp2.0`, `suiteapp1.0`, `suitebundle`).
+                          rendered alike in the preview whatever `restletVersion`
+                          the request named; they were observed in the preview only.
                         - |-
                           `imports.runMapping` on `restletVersion: suiteapp2.0`
                           — the mapper a `suiteapp2.0` import run sends from —
@@ -1405,13 +1430,15 @@ NetsuiteDistributed:
                           argument (`{{multiply lines[*].qty 2}}`) and as a
                           block-helper argument (`{{#if
                           lines[*].note}}has{{/if}}`) each rendered per line
-                          on both. Two differences observed there: a
-                          Handlebars row that reads only root fields was put on
-                          every line the sublist's other rows produced, where
-                          the preview put it on the first line only; and a
-                          Handlebars row carrying `extractDateFormat` and
-                          `extractDateTimezone` returned `null` on every line
-                          (see `extractDateFormat`).
+                          on both. Three differences observed there: a Handlebars
+                          row that reads only root fields was put on every line the
+                          sublist's other rows produced, where the preview put it on
+                          the first line only; a Handlebars row carrying
+                          `extractDateFormat` and `extractDateTimezone` returned
+                          `null` on every line (see `extractDateFormat`); and an
+                          `{{#if}}` block whose branch rendered empty left the field
+                          out of that line (`{{#if lines[*].note}}has{{/if}}` on a
+                          line with no note), where the preview wrote `""`.
                         - |-
                           When the source record is itself an array of rows (what
                           a source that groups its rows hands on) there is no
@@ -2222,14 +2249,14 @@ NetsuiteDistributed:
                 (the message quotes the search field, never the empty
                 source path); none fail it as `Could not find a match`;
                 exactly one silently resolves to that record. Keep an empty
-                key out of the search inside the expression — branch on
-                the key: `{{#if customer.id}}[["custentity_celigo_etail_cust_id",
-                "is","{{{customer.id}}}"]]{{else}}[["internalid","anyof",
-                "<fallback internal id>"]]{{/if}}` routes records without a
-                key to a fallback record while records with a key keep
-                fail-on-miss; or render a value that can never match in the
-                else branch (`0` on `internalid`, never a text) and set
-                `allowFailures: true` with `default`; or,
+                key out of the search inside the expression by branching on
+                the key, inside its string values only: for a lookup without
+                a `map`, the stored `expression` must be a valid JSON array
+                before Handlebars is rendered, so a block helper outside the
+                quotes is refused at save (see the section below); or render
+                a value that can never match in the else branch (`0` on
+                `internalid`, never a text) and set `allowFailures: true`
+                with `default`; or,
                 when the field may simply be left out for such records, set
                 `discardIfEmpty: true` on the mapping row — an empty rendered
                 key then skips the row before the search, the `isempty`
@@ -2242,6 +2269,19 @@ NetsuiteDistributed:
                 `allowFailures` is true; on a row with `discardIfEmpty: true`
                 neither happens — the empty extract skips the row before the
                 search and the field is left out of the request.
+              - |-
+                ## The expression must be a JSON array as stored
+
+                For a lookup without a `map`, the stored `expression` must be a valid JSON array before
+                Handlebars is rendered, so a block helper outside the quotes is refused at save with 422
+                `Expression should be an array passed as a string. Ex: '["field", "operator", "value"]'`
+                — both with the whole expression inside
+                `{{#compare}}…{{/compare}}` and with
+                `[{{#compare …}}"internalid","anyof","1"{{else}}"itemid","is","{{{x}}}"{{/compare}}]`.
+                Branch inside the string values. Handlebars inside string values saves, also with `[` and
+                `]` inside a branch there:
+                `["name","is","{{#if key}}[{{{key}}}]{{else}}none{{/if}}"]` (saved only, not run).
+                These saves were tried on `restletVersion: suiteapp2.0`.
               - |-
                 ## A text compared with an internal id is ignored: `More than one match`
 
@@ -2327,7 +2367,11 @@ NetsuiteDistributed:
                 observed on a `restletVersion: suitebundle` import's
                 runs; the ticket names `suiteapp1.0` as the same mapper
                 (not probed here); whether `suiteapp2.0` is affected was
-                not confirmed with a flow run. The fix is the row order:
+                not confirmed with a flow run. The expression must be a JSON
+                array as stored (see the section with that heading,
+                above), and no expression or rewrite in this section is
+                shown to save on `restletVersion: suiteapp2.0`. The fix
+                is the row order:
                 place a plain
                 `<array>[*].<field>` row (Items : Quantity) above the
                 lookup's row in the sublist mapping — with the lookup no
@@ -2356,7 +2400,7 @@ NetsuiteDistributed:
                 is rendered per line — see
                 `netsuite_da.mapping.lists[].fields[].extract`.
               - |-
-                ## The engine's helper set is the installed bundle's
+                ## The helper set in the preview and on `suiteapp1.0` / `suitebundle` is the installed bundle's
 
                 In the mapping preview and in a `suiteapp1.0` or `suitebundle`
                 import run the Handlebars in an `expression` is evaluated by
@@ -2374,16 +2418,15 @@ NetsuiteDistributed:
                 processor (the Playground). On `restletVersion: suiteapp2.0`
                 the `pascalcase` criterion did not fail: `imports.runMapping`
                 returned the lookup with its criteria rendered (`expression:
-                [["companyname","is","KickoffF334Probe"]]`), and an import
-                run went on past the lookup. Examples of helpers observed
-                present and missing are on `mapping.lists[].fields[].extract`
+                [["companyname","is","<the name in PascalCase>"]]`). Examples
+                of helpers observed present and missing are on
+                `mapping.lists[].fields[].extract`
                 (the bundle's engine is the same for both). For the preview
                 and for a `suiteapp1.0` or `suitebundle` run, a helper named
                 in neither list is proven only by the preview, and on that
                 error switch to a helper the bundle has, never retry the same
-                one; on `suiteapp2.0` a `Missing helper` is the preview's
-                refusal alone (the run above), and `imports.runMapping` shows
-                the criteria as the platform rendered them. The preview is
+                one; on `suiteapp2.0`, `imports.runMapping` shows the
+                criteria as the platform rendered them. The preview is
                 the check for what it evaluates (the forms above), and a
                 block-first `[*]` lookup expression on the sublist's first
                 row is checked in both row orders (the section above).
@@ -2477,11 +2520,37 @@ NetsuiteDistributed:
           map:
             type: [object, 'null']
             description: |-
-              Optional static key→value object evaluated BEFORE the
-              NetSuite search. When the incoming value matches a key, the
-              mapped value is returned without hitting NetSuite. Null on
-              dynamic (search-based) lookups with no static map.
+              Optional static key→value object: an incoming value that
+              matches a key returns the mapped value. On
+              `restletVersion: suiteapp2.0` the platform's mapper returns no
+              NetSuite search for a lookup with a `map`: any other value
+              fails with `lookup_error` under `allowFailures: false`, or
+              takes the `default` under `allowFailures: true` with a
+              `default`. An import run on that version failed with the same
+              `lookup_error`; that it sends no search was not confirmed with an
+              import run there (see guidance for `default`).
+              Null on dynamic (search-based) lookups with no static map.
             x-celigo-ai-guidance:
+              - |-
+                Probed on `restletVersion: suiteapp2.0` with a sublist lookup that has
+                `expression: ["itemid","is","{{{lines[*].itemKey}}}"]`, a `map` and
+                `allowFailures: false`. In an import run a record whose key is in the map got
+                past the lookup, and a record with a line whose key is not in it failed with
+                `lookup_error` —
+                `Could not find value for static lookup: <lookup> {Lookup Key: TEE-WHT-M}`.
+                In the platform's mapper (`imports.runMapping`) the key in the map gave the
+                mapped value and the other line the same error; with `allowFailures: true` and
+                a `default`, every line whose key is not in the map silently took the default;
+                neither lookup came back as a search. The same lookup without `map` was mapped
+                to a search for `TEE-WHT-M`. Not confirmed with an import run on that version:
+                that no search is sent, the `default` on a lookup that also carries an
+                `expression`, and the search without `map`. An import run did send the `default`
+                of a static `map` (no `expression`) for a body row that reads
+                `<array>[*].<field>` (see `mapping.fields[].extract`), and resolved it behind a
+                row condition (see below).
+                To branch between two search fields per record without `map`, see "Search a
+                different field per record with one literal criterion per case" under
+                `lookups[].expression`.
               - |-
                 When a row condition reads this lookup (`conditional.lookupName`),
                 give the lookup `allowFailures: true` and a non-empty `default`, or

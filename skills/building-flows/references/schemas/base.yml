@@ -49,6 +49,7 @@ FlowBase:
           no integration in the account fails with 422 `invalid_ref`.
     schedule:
       type: [string, 'null']
+      maxLength: 256
       description: |-
         Celigo 6-field cron expression: `? minute hour day-of-month month day-of-week`.
         Explicit minute/hour lists, ranges, wildcards, and step forms (`*/N`) are all valid.
@@ -57,9 +58,18 @@ FlowBase:
         with a broken schedule: `422 invalid_value` when the expression cannot be parsed
         into a schedule (for example all wildcards, `? * * ? * *`), `422
         schedule_not_supported` when its runs would be less than a minute apart — which
-        is also what free text such as `every 5 minutes` produces. A five-field
-        expression that passes those checks — a Unix cron such as `0 6 * * *`; the
-        all-wildcard `* * * * *` fails with `422 invalid_value` — is stored as sent and
+        is also what free text such as `every 5 minutes` produces. A schedule longer than 256
+        characters answers `422 invalid_value` on POST, PUT and PATCH, and the message repeats
+        only its first 256. `POST /v1/flows` also answers `422 invalid_value` for a fractional
+        step (`? 0/0.1 * ? * *`) and a nearest-weekday value in the minute field
+        (`? 0W * ? * *`), and `PATCH /v1/flows/{_id}` for a negative step (`? 0/-1 * ? * *`), an
+        inverted range (`? 5 20-6 ? * *`), a `W` without a day in the day-of-month field
+        (`? 5 6 W * ?`), and `L` or `#` in the hour field (`? 5 L ? * *`, `? 5 2#1 ? * *`).
+        A zero step (`? 5 0/0 ? * *`) is accepted and stored as sent.
+        The macros `@daily` and `@hourly` are accepted and stored as sent. An hour of 30 passes
+        these checks, and the five-minute shift described below still applies: `0 0 30 * * *`
+        is stored as `0 5 30 * * *`. A five-field expression that passes those checks — a Unix cron such
+        as `0 6 * * *`; the all-wildcard `* * * * *` fails with `422 invalid_value` — is stored as sent and
         does not run as written (a known issue, described in the guidance).
 
         Celigo spreads scheduled starts across the platform so that every flow starts
@@ -102,7 +112,11 @@ FlowBase:
           Disabling a flow does not bypass schedule validation: POST, PUT, and PATCH
           all reject free text or a sub-minute expression (`not a cron`, `* * * * * *`)
           with 422 `schedule_not_supported`, and an expression that parses to no
-          schedule (`? * * ? * *`) with 422 `invalid_value`. Fix or clear the schedule
+          schedule (`? * * ? * *`) with 422 `invalid_value`, as they do
+          a schedule longer than 256 characters. POST also answers 422 `invalid_value` for a
+          fractional step (`0/0.1`) or a nearest-weekday value in the minute field (`0W`), and
+          PATCH for a negative step (`0/-1`), an inverted range (`20-6`), a `W` without a day
+          in the day-of-month field, or `L` or `#` in the hour field. Fix or clear the schedule
           instead of disabling the flow to get past the error.
         - |-
           When AUTHORING a schedule, write the cadence in the shape the platform

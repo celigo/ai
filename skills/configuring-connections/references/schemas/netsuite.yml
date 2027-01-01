@@ -8,8 +8,9 @@ NetSuite:
     - authType
   x-celigo-ai-guidance:
     - |-
-      For placeholder/dummy NetSuite connections, use authType "token-auto" with just the account id —
-      integrator.io manages the OAuth client wiring on the backend, so no placeholder tokens are needed.
+      For placeholder/dummy NetSuite connections, use authType "token-auto", with the account ID when it
+      is known and without one when it is not (see `account`) — integrator.io manages the OAuth client
+      wiring on the backend, so no placeholder tokens are needed.
   x-celigo-ui-override: >-
     authType is required by the connection form (the API itself accepts a connection without it). The
     per-auth-type requireds likewise mirror the form: basic requires email and password; token
@@ -46,7 +47,7 @@ NetSuite:
         `netsuite_oauth2_reconnect_required`.
       x-celigo-ai-guidance:
         - |-
-          Default to "token-auto" for new connections, including placeholders (only the account id is needed).
+          Default to "token-auto" for new connections, including placeholders (no token fields are needed).
           Use "token" when the user supplies their own tokenId/tokenSecret. Do not create "basic" connections:
           the API rejects them with 422 "netsuite_wsdl_tba_mandatory" because the available WSDL versions
           require Token-Based Authentication.
@@ -62,7 +63,30 @@ NetSuite:
       description: |-
         NetSuite account ID (automatically uppercased), required for token, token-auto, and oauth authentication.
         Found in NetSuite under Setup > Company > Company Information. Non-production accounts
-        carry an environment suffix (e.g. `123456_SB1`); production and beta use the bare id.
+        carry an environment suffix after an underscore (e.g. `123456_SB1`); production and beta use
+        the bare id. The hyphenated form in a NetSuite URL (`123456-sb1`) is not the account ID; the API
+        saves it without an error.
+        Once set, the value is locked while an import that writes through Celigo's NetSuite SuiteApp or
+        SuiteBundle (`adaptorType` `NetSuiteDistributedImport`) uses the connection. A connection saved
+        without an account ID still accepts its first one.
+      x-celigo-ai-guidance:
+        - |-
+          Never invent an account ID for a connection whose real one is not known yet: a made-up value is
+          locked like a real one as soon as a `NetSuiteDistributedImport` uses the connection. Leave the
+          field out — the API saves the connection without it, offline, and accepts the first real value
+          later.
+        - |-
+          A save that changes the account ID while a `NetSuiteDistributedImport` uses the connection is
+          refused with 422 `dependent_doc_exists`, "Connection has dependent export/import. Cannot update
+          accountId for netsuite". A different letter case, `null` and a PUT that leaves the value out count
+          as a change.
+        - |-
+          Despite the message's words, a RESTlet or saved-search export and a SOAP import
+          (`NetSuiteImport`) do not lock it.
+        - |-
+          To use another account ID, create a new connection and move the imports to it
+          (`PUT /v1/imports/{_id}/replaceConnection`). Once no `NetSuiteDistributedImport` is left on the
+          old connection, its account ID can be changed again.
       x-uppercase: true
     environment:
       type: string
@@ -74,11 +98,12 @@ NetSuite:
         - beta
       x-enumDescriptions:
         production: Connect to the live production NetSuite instance.
-        sandbox: Connect to a legacy NetSuite sandbox account.
+        sandbox: Legacy sandbox value. It still saves, but with authType "token" the connection test refuses it (`invalid_ns_environment`); use `sandbox2.0`.
         sandbox2.0: Connect to a NetSuite SuiteCloud (SB2.0) sandbox account.
         beta: Connect to the NetSuite beta/release-preview environment.
       description: |-
         NetSuite environment to connect to. Defaults to production when not specified.
+        Once set, it is locked under the same condition as `account`; a first value is accepted.
         Refreshing a sandbox deletes the Token ID and Token secret issued in that sandbox
         (Celigo's sandbox-refresh guide), so a connection with authType "token" into a
         refreshed sandbox needs a token created there again.
