@@ -43,7 +43,9 @@ Tool:
         processors, and output mapping; the import runs that tool when records reach it. Required —
         a `ToolImport` has no behavior without a tool to run. Saving the import fails with 422 when the
         tool has no routers, a step still being set up, or a branch that does not merge back; the
-        message names the tool.
+        message names the tool. Pointing an existing import at a tool that runs it fails with 422
+        `circular_tool_reference` ("Circular reference detected in tool chain. Tool ID: <that tool's
+        `_id`>") and leaves the import unchanged.
       x-celigo-ai-guidance:
       - Reference to the Celigo Tool resource this wrapper invokes.
       - |-

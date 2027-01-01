@@ -95,6 +95,9 @@ HTTP:
 
         Do NOT include trailing slashes — relative URIs in exports/imports should start with "/".
 
+        A value without handlebars that is not a valid URL fails with 422 `invalid_uri`. The
+        message names the field and does not repeat that value.
+
         Use an HTTPS URL whenever possible. HTTP is not considered a secure protocol; data sent
         to an HTTP endpoint is not encrypted and may be intercepted or modified in transit.
       examples:
